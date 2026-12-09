@@ -5311,6 +5311,13 @@ export interface paths {
                             outcome: string;
                         } | null;
                         /**
+                         * @description `google_ads` only (stored as `destination_config.signal_rule_ids`; 422 on any other kind). Dedicates this destination's Conversion Action to the named Sync Rules: each rule listed here uploads to Google ONLY through the destination(s) listing it, and no other rule uploads here. So one profile maps several facts to several Conversion Actions, one row per action. A listed rule still needs `destinations.google_ads.enabled`. `[]` or `null` makes the destination ordinary again (it then takes every Google-enabled rule that no dedicated destination lists). Every id must be a live (not archived) rule of this profile, else 422 and nothing is written. At most 50.
+                         * @example [
+                         *       "3f0c2a4e-8d7b-4e61-9a55-0b8f6f2d1c11"
+                         *     ]
+                         */
+                        google_signal_rule_ids?: string[] | null;
+                        /**
                          * @description TikTok pixel code — letters and digits, 8-64 characters. REQUIRED for `tiktok_events_api`. Set `destination_config.test_event_code` to route this destination's events to TikTok Events Manager's test-events tool.
                          * @example CABCDEFGHIJ1234567890
                          */
@@ -5579,6 +5586,10 @@ export interface paths {
         /**
          * Create a conversion-export signal rule
          * @description Map one conversion definition to one platform event. Preview it first with `POST /api/v1/exports/rules/preview`.
+         *
+         *     **A rule over form submissions (the `form_submitted` definition) needs its safety configuration** (422 `conversion_definition_not_exportable: …` otherwise, naming each missing item): `source_config.cross_rule_dedup: true` with `source_config.cross_rule_dedup_days` stated (1–180), `source_config.send_hold_minutes` ≥ 15, `platform_eligibility_mode: "all"` (form submissions are not attribution-eligible), Meta only, and a profile that does not send only attributed leads (`meta_attributed_only`). Its `source_ref_id` is the `definition_id` of `GET /api/v1/exports/rules/form-definition`. To be LIVE (enabled, not archived, not in Meta dry run) it must also send the Meta event `Lead` (the default for forms), EVERY other live Meta rule of the profile that sends `Lead` must carry `cross_rule_dedup: true` with `cross_rule_dedup_days` at least the form rule's (one Lead per person per window, whichever rule sends it; while a live form rule exists, a write that leaves such a rule without it is refused too), and the export worker must report that it judges forms. The form rule and every live Lead rule must also set `source_config.cross_rule_dedup_scope: "profile"`, always (a Meta dataset added later can then never split one person's Leads). Such a rule never sends a form whose person has a `lead_created` from its window before the form to 48 h after it (`form_lead_owned_by_lead`, whatever the lead's own rule decided: inside the window a form sends a Lead only for a person with no lead at all), nor a form with no resolved person (`form_lead_no_person`, final: never sent later). Create it in Meta dry run (`destinations.meta_capi.dry_run: true`) first and read `GET /api/v1/exports/rules/{id}/verdicts`.
+         *
+         *     **`source_config.cross_rule_dedup_scope`** (with `cross_rule_dedup: true`): `destination` (absent, the default) counts a prior event only on the candidate's own destination; `profile` counts one on ANY destination of the same platform kind of the profile (a Lead on the Clean Dataset and a Lead routed to a service dataset are one Lead), except the same conversion sent to two datasets. It never moves `export_from`.
          *
          *     **`value_mode: "none"` on a value-required Meta event is rejected** (422). Meta documents `value` + `currency` as required for `Purchase`, so such a rule can only ever emit a payload Meta refuses — one profile shipped that config for a month and lost 152 Purchases to dead letters, 306 of them permanently, because Meta's replay window is 7 days.
          */
@@ -6151,6 +6162,237 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/exports/rules/form-definition": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The form submissions definition a form rule maps
+         * @description The profile's `form_submitted` conversion definition — hidden from goal lists and pickers until the Formularios reads ship — so a `form_submitted → Lead` Sync Rule can name it as `source_ref_id`, plus the live rules already on it. See `POST /api/v1/exports/rules` for the configuration such a rule must carry.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The definition and its rules */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["ExportFormDefinition"];
+                            meta: {
+                                /** @example uuid */
+                                profile_id: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Unauthorized */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example invalid_parameter */
+                                code: string;
+                                message: string;
+                                status: number;
+                                request_id: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Missing the exports:read scope */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example invalid_parameter */
+                                code: string;
+                                message: string;
+                                status: number;
+                                request_id: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Rate limited */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example invalid_parameter */
+                                code: string;
+                                message: string;
+                                status: number;
+                                request_id: string;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/exports/rules/{id}/verdicts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What one signal rule decided, per day
+         * @description Per UTC day (the day the verdict was recorded): how many of this rule's conversions were sent, would have been sent (Meta dry run, `destinations.meta_capi.dry_run`), are on their way, failed, and were held — by reason. Made for a rule's dry-run period (e.g. a `form_submitted → Lead` rule run for days before it goes live), it answers for any rule. Counts only, no person. `date_from` / `date_to`: `YYYY-MM-DD`, inclusive, UTC; default the last 7 days; at most 31 days.
+         */
+        get: {
+            parameters: {
+                query?: {
+                    date_from?: string;
+                    date_to?: string;
+                };
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The rule's verdicts per day */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["ExportRuleVerdicts"];
+                            meta: {
+                                /** @example uuid */
+                                profile_id: string;
+                            };
+                        };
+                    };
+                };
+                /** @description `invalid_parameter` — a malformed date, `date_from` after `date_to`, more than 31 days, or too many verdicts in the range */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example invalid_parameter */
+                                code: string;
+                                message: string;
+                                status: number;
+                                request_id: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Unauthorized */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example invalid_parameter */
+                                code: string;
+                                message: string;
+                                status: number;
+                                request_id: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Missing the exports:read scope */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example invalid_parameter */
+                                code: string;
+                                message: string;
+                                status: number;
+                                request_id: string;
+                            };
+                        };
+                    };
+                };
+                /** @description No such rule for this profile */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example invalid_parameter */
+                                code: string;
+                                message: string;
+                                status: number;
+                                request_id: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Rate limited */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example invalid_parameter */
+                                code: string;
+                                message: string;
+                                status: number;
+                                request_id: string;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/exports/rules/{id}": {
         parameters: {
             query?: never;
@@ -6307,7 +6549,7 @@ export interface paths {
          * Update a conversion-export signal rule
          * @description Partial update. `source_kind` is immutable. Set `archived_at` to retire a rule that has export history and therefore cannot be deleted.
          *
-         *     The value-mode check runs against the MERGED rule, not the patch: a body that only sets `value_mode: "none"` on a Purchase rule is exactly the change that guard exists to refuse.
+         *     The value-mode check runs against the MERGED rule, not the patch: a body that only sets `value_mode: "none"` on a Purchase rule is exactly the change that guard exists to refuse. So do the form-rule checks (see the create): a rule over form submissions must keep its safety configuration, a LIVE one the Lead dedup on every Lead rule, and while a live form rule exists a Lead rule cannot lose `cross_rule_dedup` or shorten its window below the form rule's; pausing (`enabled: false`) or archiving is always accepted.
          */
         patch: {
             parameters: {
@@ -6332,7 +6574,7 @@ export interface paths {
                          * @description REQUIRED for a `conversion_definition` rule: the `conversion_definitions` id it maps.
                          */
                         source_ref_id?: string | null;
-                        /** @description Pipeline rule: a `stage_entered` rule fires on entering `to_stage` (required); an optional `from_stage` narrows it to entering FROM that stage, which must be another stage of the same pipeline (422 otherwise). A `stage_exited` rule fires on leaving `from_stage` (required); an optional `to_stage` narrows it to leaving towards that stage. `fixed_value` + `fixed_currency` on a `fixed_value` rule. `closed_won_requires_payment` (boolean, default `true`): `false` lets this rule's `closed_won` events ship to Meta and Google without a confirmed `payment_received` of the same customer. Booking filter, on a rule over a booking conversion (`appointment_booked`, `slot_selected`) or its attendance (`appointment_attended`, `appointment_no_show` — filtered on the appointment's own calendar and source; a pipeline-stage `showed` / `no_show` carries no calendar, so `calendar_ids` holds it): `calendar_ids` (string[], GHL calendar ids — or a vanity-link calendar slug — from `GET /api/v1/exports/rules/booking-calendars`) sends only bookings on those calendars, empty or absent = all; `exclude_staff_created` (boolean, default `false`) drops bookings a staff member made inside GHL (source `mobile_app`, `contactdetails_page`, `opportunity_page`, `google_calendar`). `booking_sources` (string[], the GHL appointment `source`: `booking_widget` = the calendar widget embedded on a site, `calendar_page` = GHL's hosted calendar page, `workflow`, …) sends only bookings made there, empty or absent = all; a tracker widget booking and every `slot_selected` count as `booking_widget`. A filtered booking is held as `booking_calendar_not_selected` / `booking_staff_created` / `booking_source_not_selected`; other event types of the definition are never filtered. Amount filter, on a rule over a conversion that carries an amount (revenue_type `cash` or `gross`, e.g. `payment_received`): `value_min` / `value_max` (numbers, inclusive), `value_in` (number[], only these exact amounts), `value_not_in` (number[], never these), `value_currency` (ISO 4217; a conversion in another currency does not match). Compared with the conversion's ORIGINAL amount in its original currency; a conversion with no amount never matches an active filter. A filtered payment is held as `amount_out_of_range` / `amount_currency_mismatch` / `amount_missing`. Product filter, on the same value-bearing rules: `description_patterns` (string[], ≤ 50 patterns of ≤ 200 characters) sends only payments whose product text (`raw_data.description`, or a Mercado Pago `additional_info.items[].title`) matches a pattern — case- and accent-insensitive, a substring unless the pattern carries `*` / `?`, which makes it a glob over the whole text; a payment with no product text never matches. Held as `description_not_matched`. The filters may be combined. Consented-visit requirement, on a conversion-definition rule: `require_consented_site_visit: true` sends a conversion only when the same person (its customer profile, any visitor id linked to it, or its own visitor id) has a browser-tracker event BEFORE it whose latest consent record grants ads (an explicit consent, a CMP or TCF signal — not the default of consent mode `off`); `site_hosts` (string[], e.g. `www.example.com`; a leading `www.` is ignored) limits that to visits on those hosts, absent = any host. Otherwise held as `no_consented_site_visit` and re-checked while still inside the platform window. Qualification filter, on a rule over a booking conversion or `lead_created` (a lead's contact is the GHL contact the lead row was written from, else the customer's GHL contact): `contact_field_conditions` (≤ 10 of `{ field_id, operator, values }`, all must hold; `field_id` a GHL contact custom field id from `GET /api/v1/exports/rules/booking-fields`; `operator` `in` = one of the contact's values is in `values`, `eq` = exactly the one value, `not_in` = none of them; compared trimmed and case-insensitively; an unanswered field fails `in` / `eq` and passes `not_in`) sends only bookings whose GHL contact matches. The answers Atribu holds are used first; what they cannot decide is looked up in GHL (`GET /contacts/:id`) at send time. Held as `booking_not_qualified`; a failed lookup is held as `booking_qualification_lookup_failed` and a booking with no GHL contact as `booking_qualification_no_contact`, both re-checked while still inside the platform window — never sent unqualified. Contact origin filter, on a conversion-definition rule (every event type): `contact_origin` (`{ form_ids?: string[], tags?: string[] }`, at least one entry) sends only people whose GoHighLevel contact was CREATED by a submission of one of `form_ids` (GHL form, survey or calendar ids — a calendar's booking form records its calendar id), or, for a contact no GHL form created (an app posting through the API), that carries one of `tags`; a contact a staff member created is never sent. Read from the contact's `attributionSource` and confirmed with `GET /contacts/:id` (`createdBy`) when that cannot decide — always for the tag leg. A form-created contact never reaches the tag leg, so two rules — one by form, one by tag — never select the same person. Held as `contact_origin_not_selected`; `contact_origin_lookup_failed` / `contact_origin_no_contact` are re-checked while still inside the platform window. The preview does not apply it. A change to any filter restarts the rule's `export_from`. Refused (422) on a pipeline rule or when malformed; the amount filter also when `value_min` > `value_max` or the definition carries no amount. A PATCH replaces the whole object — resend every key you keep. */
+                        /** @description Pipeline rule: a `stage_entered` rule fires on entering `to_stage` (required); an optional `from_stage` narrows it to entering FROM that stage, which must be another stage of the same pipeline (422 otherwise). A `stage_exited` rule fires on leaving `from_stage` (required); an optional `to_stage` narrows it to leaving towards that stage. `fixed_value` + `fixed_currency` on a `fixed_value` rule. `closed_won_requires_payment` (boolean, default `true`): `false` lets this rule's `closed_won` events ship to Meta and Google without a confirmed `payment_received` of the same customer. Booking filter, on a rule over a booking conversion (`appointment_booked`, `slot_selected`) or its attendance (`appointment_attended`, `appointment_no_show` — filtered on the appointment's own calendar and source; a pipeline-stage `showed` / `no_show` carries no calendar, so `calendar_ids` holds it): `calendar_ids` (string[], GHL calendar ids — or a vanity-link calendar slug — from `GET /api/v1/exports/rules/booking-calendars`) sends only bookings on those calendars, empty or absent = all; `exclude_staff_created` (boolean, default `false`) drops bookings a staff member made inside GHL (source `mobile_app`, `contactdetails_page`, `opportunity_page`, `google_calendar`). `booking_sources` (string[], the GHL appointment `source`: `booking_widget` = the calendar widget embedded on a site, `calendar_page` = GHL's hosted calendar page, `workflow`, …) sends only bookings made there, empty or absent = all; a tracker widget booking and every `slot_selected` count as `booking_widget`. A filtered booking is held as `booking_calendar_not_selected` / `booking_staff_created` / `booking_source_not_selected`; other event types of the definition are never filtered. Amount filter, on a rule over a conversion that carries an amount (revenue_type `cash` or `gross`, e.g. `payment_received`): `value_min` / `value_max` (numbers, inclusive), `value_in` (number[], only these exact amounts), `value_not_in` (number[], never these), `value_currency` (ISO 4217; a conversion in another currency does not match). Compared with the conversion's ORIGINAL amount in its original currency; a conversion with no amount never matches an active filter. A filtered payment is held as `amount_out_of_range` / `amount_currency_mismatch` / `amount_missing`. Product filter, on the same value-bearing rules: `description_patterns` (string[], ≤ 50 patterns of ≤ 200 characters) sends only payments whose product text (`raw_data.description`, or a Mercado Pago `additional_info.items[].title`) matches a pattern — case- and accent-insensitive, a substring unless the pattern carries `*` / `?`, which makes it a glob over the whole text; a payment with no product text never matches. Held as `description_not_matched`. The filters may be combined. Consented-visit requirement, on a conversion-definition rule: `require_consented_site_visit: true` sends a conversion only when the same person (its customer profile, any visitor id linked to it, or its own visitor id) has a browser-tracker event BEFORE it whose latest consent record grants ads (an explicit consent, a CMP or TCF signal — not the default of consent mode `off`); `site_hosts` (string[], e.g. `www.example.com`; a leading `www.` is ignored) limits that to visits on those hosts, absent = any host. Otherwise held as `no_consented_site_visit` and re-checked while still inside the platform window. Qualification filter, on a rule over a booking conversion or `lead_created` (a lead's contact is the GHL contact the lead row was written from, else the customer's GHL contact): `contact_field_conditions` (≤ 10 of `{ field_id, operator, values }`, all must hold; `field_id` a GHL contact custom field id from `GET /api/v1/exports/rules/booking-fields`; `operator` `in` = one of the contact's values is in `values`, `eq` = exactly the one value, `not_in` = none of them; compared trimmed and case-insensitively; an unanswered field fails `in` / `eq` and passes `not_in`) sends only bookings whose GHL contact matches. The answers Atribu holds are used first; what they cannot decide is looked up in GHL (`GET /contacts/:id`) at send time. Held as `booking_not_qualified`; a failed lookup is held as `booking_qualification_lookup_failed` and a booking with no GHL contact as `booking_qualification_no_contact`, both re-checked while still inside the platform window — never sent unqualified. Contact origin filter, on a conversion-definition rule (every event type): `contact_origin` (`{ form_ids?: string[], tags?: string[] }`, at least one entry) sends only people whose GoHighLevel contact was CREATED by a submission of one of `form_ids` (GHL form, survey or calendar ids — a calendar's booking form records its calendar id), or, for a contact no GHL form created (an app posting through the API), that carries one of `tags`; a contact a staff member created is never sent. Read from the contact's `attributionSource` and confirmed with `GET /contacts/:id` (`createdBy`) when that cannot decide — always for the tag leg. A form-created contact never reaches the tag leg, so two rules — one by form, one by tag — never select the same person. Held as `contact_origin_not_selected`; `contact_origin_lookup_failed` / `contact_origin_no_contact` are re-checked while still inside the platform window. The preview does not apply it. Origin exclusion, on a conversion-definition rule (every event type, every destination): `exclude_external_sources` (string[], values of the conversion's `external_source`: `fintoc`, `getnet`, `gohighlevel`, `instagram`, `manual`, `mercadopago`, `offline_sales`, `shopify`, `stripe`, `transbank_webpay`, `whatsapp`) never sends a conversion recorded by one of those sources — e.g. `["whatsapp"]` keeps click-to-WhatsApp leads out of a website Lead rule; empty or absent = every source. Held as `external_source_excluded`; the preview applies it. 422 on an unknown source or on a pipeline rule (which names its CRM with `external_source`). A change to any filter restarts the rule's `export_from`. Refused (422) on a pipeline rule or when malformed; the amount filter also when `value_min` > `value_max` or the definition carries no amount. A PATCH replaces the whole object — resend every key you keep. */
                         source_config?: {
                             [key: string]: unknown;
                         };
@@ -6372,7 +6614,7 @@ export interface paths {
                          * @description Defaults to `all` on create. See `ExportRule.platform_eligibility_mode`.
                          * @enum {string}
                          */
-                        platform_eligibility_mode?: "all" | "attributed_to_platform" | "any_touch_from_platform";
+                        platform_eligibility_mode?: "all" | "attributed_to_platform" | "any_touch_from_platform" | "last_paid_click_in_window";
                         /**
                          * @description Defaults to `last_touch` on create. See `ExportRule.platform_eligibility_model`.
                          * @enum {string}
@@ -6382,7 +6624,7 @@ export interface paths {
                          * @description Defaults to `all` on create — never inherited from the Meta switch. See `ExportRule.google_ads_eligibility_mode`.
                          * @enum {string}
                          */
-                        google_ads_eligibility_mode?: "all" | "attributed_to_platform" | "any_touch_from_platform";
+                        google_ads_eligibility_mode?: "all" | "attributed_to_platform" | "any_touch_from_platform" | "last_paid_click_in_window";
                         /**
                          * @description Defaults to `off` on create. `preview` is refused with `custom_attribution_not_enabled` (409) unless Atribu switched Custom Attribution on for the profile, `not_meta_destination` (422) when the rule does not send to Meta, `unsupported_original_event` (422) unless the rule's Meta event is Purchase, StartTrial, Subscribe or a custom event, and `custom_attribution_source_required` (409) without a registered Custom Attribution Source for that event; `live` is refused with `passback_mode_unavailable` (422). `off` is always accepted. Turning the profile off stops every passback without changing this value. See `ExportRule.meta_attribution_passback`.
                          * @enum {string}
@@ -6706,7 +6948,11 @@ export interface paths {
          *
          *     `test_event_code` is required: a send without one would be a real conversion on the live dataset, so it is refused with `422 validation_error` before Meta is called.
          *
-         *     Capped at 5 sends per profile per minute. Blocked with `409 invalid_state` when the profile's privacy rules or legal gate refuse the payload — nothing reached Meta, and `error.reason` names the gate's reason (e.g. `dpa_not_accepted` for a Platform-Safe profile whose DPA is not accepted, `baa_not_approved` for HIPAA). A `502 provider_error` with `error.reason: meta_rejected` means the event DID reach Meta and Meta refused it.
+         *     It is sent with the credential the real export uses for that destination: a WhatsApp dataset with its WhatsApp connection's token, a dataset linked to a Facebook Page with the Page's token (the Meta Ads token when the profile holds none, as the export does), anything else with the Meta Ads token. A `channel: business_messaging` test carries a sample `ctwa_clid` (`atribu_test_ctwa_…`) and the dataset's anchor — `user_data.whatsapp_business_account_id` or `user_data.page_id`, exactly one — chosen as the export chooses it.
+         *
+         *     Capped at 5 sends per profile per minute. Blocked with `409 invalid_state` when the profile's privacy rules or legal gate refuse the payload — nothing reached Meta, and `error.reason` names the gate's reason (e.g. `dpa_not_accepted` for a Platform-Safe profile whose DPA is not accepted, `baa_not_approved` for HIPAA) — or when the credential or anchor the export would use is missing: `whatsapp_connection_missing`, `page_connection_missing`, `meta_connection_missing_access_token`, `messaging_anchor_missing`. A `422 provider_error` with `error.reason: meta_rejected` means the event DID reach Meta and Meta refused it — Meta's own words are in `provider_message` (its `error_user_msg`, else its `message`), its `code/error_subcode` in `provider_code`; the identical retry fails the same way. A `502 provider_error` (`meta_unavailable`: Meta answered 5xx; `meta_unreachable`: it never answered) is a gateway failure a retry may clear.
+         *
+         *     A `channel: business_messaging` test carries exactly the `user_data` keys a real WhatsApp export carries for a conversion with no customer data: `ctwa_clid` and the anchor — never `client_ip_address` / `client_user_agent`, which Meta refuses on that lane (subcode 2804064). A website test carries the caller's IP and user agent.
          */
         post: {
             parameters: {
@@ -6787,7 +7033,7 @@ export interface paths {
                         };
                     };
                 };
-                /** @description The privacy or legal gate blocked the test event before it was sent (`error.reason` = the gate's blocking reason) */
+                /** @description The privacy or legal gate blocked the test event, or the destination's credential or messaging anchor is missing — nothing was sent (`error.reason` names which) */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -6804,7 +7050,7 @@ export interface paths {
                         };
                     };
                 };
-                /** @description Invalid body */
+                /** @description Invalid body (`validation_error`), or Meta read the test event and refused it (`provider_error` + `error.reason: meta_rejected`; Meta's words in `provider_message`, its code in `provider_code`) */
                 422: {
                     headers: {
                         [name: string]: unknown;
@@ -6838,7 +7084,7 @@ export interface paths {
                         };
                     };
                 };
-                /** @description Meta rejected the test event (`error.reason` = `meta_rejected`) */
+                /** @description Meta failed (5xx, `error.reason` = `meta_unavailable`) or could not be reached (`meta_unreachable`); a retry may succeed */
                 502: {
                     headers: {
                         [name: string]: unknown;
@@ -6953,13 +7199,15 @@ export interface paths {
         };
         /**
          * Send Meta only attributed leads (or every lead)
-         * @description `attributed_only: true` moves every live Meta-enabled conversion-definition rule to `platform_eligibility_mode: attributed_to_platform`; `false` moves them to `all`. Each rule goes through the same update path (checks, write, audit) as `PATCH /api/v1/exports/rules/{id}`, and one export pass is queued for the lot. The summary audit row records each moved rule's previous mode.
+         * @description `attributed_only: true` moves every live Meta-enabled conversion-definition rule to `platform_eligibility_mode: attributed_to_platform`; `false` moves them to `all`. A rule already on `last_paid_click_in_window` counts as attributed and is left there by `true`. Each rule goes through the same update path (checks, write, audit) as `PATCH /api/v1/exports/rules/{id}`, and one export pass is queued for the lot. The summary audit row records each moved rule's previous mode.
          *
          *     The choice is stored: while it is ON, a Meta-enabled conversion rule created with `POST /api/v1/exports/rules` (or `/rules/bulk`) WITHOUT `platform_eligibility_mode` defaults to `attributed_to_platform` instead of `all`. Naming a mode always wins.
          *
          *     Rules on `any_touch_from_platform` are a custom criterion and are never moved, in either direction (`custom_rules`).
          *
          *     Pipeline-stage rules are not moved — a stage transition has no attribution to read. A rule that refuses the move (for example a pre-existing value-mode problem) is listed in `failed`; the others are still moved.
+         *
+         *     `attributed_only: true` is refused with `409 invalid_state`, and NOTHING is saved, while the profile has a live form rule (a Sync Rule over form submissions, enabled and not in Meta dry run): forms are not attribution-eligible, so it would keep sending every form. Pause it or put it in dry run first.
          *
          *     Workspace owners and admins only (`403 forbidden` for an analyst or guest session).
          */
@@ -7010,6 +7258,23 @@ export interface paths {
                 };
                 /** @description Missing the exports:write scope */
                 403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example invalid_parameter */
+                                code: string;
+                                message: string;
+                                status: number;
+                                request_id: string;
+                            };
+                        };
+                    };
+                };
+                /** @description `invalid_state` — turning it on while a live form rule exists; nothing was saved */
+                409: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -20224,9 +20489,9 @@ export interface paths {
         };
         /**
          * List the comments on one of the account's posts
-         * @description Reads the post's comments LIVE from Meta's Graph API (`GET /{ig-media-id}/comments`) — there is no copy in Atribu, so a comment hidden or deleted in the Instagram app is reflected immediately. Top-level comments, each with its replies nested.
+         * @description Reads the post's comments LIVE from Meta's Graph API (`GET /{ig-media-id}/comments`) — there is no copy in Atribu, so a comment hidden or deleted in the Instagram app is reflected immediately. Top-level comments, each with its replies nested; every reply appears exactly once, under its parent (Meta's own list repeats each reply at top level).
          *
-         *     Paging is Meta's own cursor: pass `meta.next_after` back as `?after=` while `meta.has_next` is true.
+         *     Paging is Meta's own cursor: pass `meta.next_after` back as `?after=` while `meta.has_next` is true. A page can hold fewer than `limit` top-level comments even when `meta.has_next` is true, because replies Meta listed at top level are folded under their parent (or left for the parent's own page) — keep paging on `has_next`, not on the count.
          *
          *     The account needs `instagram_business_manage_comments` (Instagram Login) or `instagram_manage_comments` + `pages_read_engagement` (Facebook Login).
          *
@@ -26465,6 +26730,145 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/partner/sessions/{session_id}/origin": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read where a stored join's visit came from
+         * @description The same `visit_origin` block `POST /api/v1/partner/wa-joins` returns, for a session id the caller stored from an earlier join — so joins recorded before that field existed can be backfilled.
+         *
+         *     SCOPING: the credential is the tenant selection, exactly as on `wa-joins`. There is no `profile_id` parameter; another profile's session id answers `404`, the same as an id that never existed.
+         *
+         *     No IP, user agent, landing URL, referrer URL or page path is ever returned: only channel, source, medium, the referrer's hostname and, for a paid click, the campaign / ad set / ad ids.
+         *
+         *     Scope: `whatsapp` OR `campaigns:read`.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description The `session_id` a `wa-joins` response returned. */
+                    session_id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The visit origin */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["VisitOrigin"];
+                            meta: {
+                                /** @example uuid */
+                                profile_id: string;
+                            };
+                        };
+                    };
+                };
+                /** @description `session_id` is not a valid identifier */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example not_found */
+                                code: string;
+                                message: string;
+                                status: number;
+                                request_id: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Unauthorized */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example not_found */
+                                code: string;
+                                message: string;
+                                status: number;
+                                request_id: string;
+                            };
+                        };
+                    };
+                };
+                /** @description The key holds neither `whatsapp` nor `campaigns:read` */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example not_found */
+                                code: string;
+                                message: string;
+                                status: number;
+                                request_id: string;
+                            };
+                        };
+                    };
+                };
+                /** @description No session with this id on this key's profile */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example not_found */
+                                code: string;
+                                message: string;
+                                status: number;
+                                request_id: string;
+                            };
+                        };
+                    };
+                };
+                /** @description The session store did not answer in time; the read is idempotent, retry it */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example not_found */
+                                code: string;
+                                message: string;
+                                status: number;
+                                request_id: string;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/payments": {
         parameters: {
             query?: never;
@@ -28705,7 +29109,7 @@ export interface paths {
                     date_from: string;
                     /** @description Last day, inclusive. At most 366 days after `date_from`. */
                     date_to: string;
-                    /** @description The attribution model, as on every attribution read. Defaults to `last_touch`. */
+                    /** @description The attribution model: `last_touch`, `first_touch`, `linear`, `time_decay`, `last_non_direct` or `atribu`. Defaults to `last_touch` (pass the profile's `default_attribution_model` to read under the client's model). */
                     model?: string;
                     /** @description Conversions per page, an integer from 1 to 1000. Default 500. Anything else is `400 invalid_parameter`. */
                     limit?: number;
@@ -28893,6 +29297,802 @@ export interface paths {
                     };
                 };
                 /** @description Holds neither the analytics:read nor the customers:read scope */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example invalid_parameter */
+                                code: string;
+                                message: string;
+                                status: number;
+                                request_id: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Rate limited */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example invalid_parameter */
+                                code: string;
+                                message: string;
+                                status: number;
+                                request_id: string;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/forms": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Form submissions: people, submissions, booked — by campaign, ad set or ad
+         * @description Form submissions are their own outcome (`form_submitted`): GoHighLevel forms, the Atribu tracker's form submits and forms a partner posts to POST /api/v1/events. This read counts them for a window.
+         *
+         *     **Counting.** `one_per_person_per_48h`: one counted form per person per 48 hours, whichever paths reported it (GoHighLevel, the Atribu tracker, POST /api/v1/events). The person's earliest form opens a 48-hour window; other forms inside it are stored but not counted; the first form after it counts again. Backfilled (historical) forms are included: they are display data.
+         *
+         *     **Credit.** Which ad gets a form's credit is decided by the attribution model (`model`, default the profile's own). Per form, the winning campaign is the one with the highest summed credit (then a direct touch over an inherited one, then the latest touch, then the lowest id) — the rule of GET /api/v1/conversions/attribution — and within it the ad set and the ad by the same rule, so ad rows roll up to their campaign. A form with no campaign-bearing credit is in the `unattributed: true` row.
+         *
+         *     **Not final while `meta.credit_complete` is false.** A new form is credited by the next recompute of its profile; until then it is counted in the `unattributed` row and in `meta.pending_forms`. Do not present the attribution as final while `credit_complete` is false.
+         *
+         *     **No «wrote».** Whether the person later started a conversation is not returned: Atribu has no reliable per-person conversation signal yet (a later conversation lead merges into an existing lead). Compute it from your own conversations.
+         *
+         *     **Shape.** `grain=total` (default) or `day`; `group_by=none` (default), `campaign`, `ad_set` or `ad`. Rows are ordered by day, then attributed before unattributed, then by `submissions` descending.
+         *
+         *     **Never exported.** Forms are not sent to Meta, Google or any ad platform by any Conversion Sync rule; this is a read.
+         *
+         *     Needs `analytics:read`. No name, email or phone on any row.
+         */
+        get: {
+            parameters: {
+                query: {
+                    /** @description First day, `YYYY-MM-DD`, profile timezone. */
+                    date_from: string;
+                    /** @description Last day, inclusive. At most 366 days after `date_from`. */
+                    date_to: string;
+                    /** @description The attribution model that decides which ad gets each form's credit: `last_touch`, `first_touch`, `linear`, `time_decay`, `last_non_direct` or `atribu`. **Omitted, the profile's own model** (`default_attribution_model`, what GET /api/v1/profile returns) — not `last_touch`. `meta.model` says which model answered and `meta.model_source` whether it came from the request or the profile. */
+                    model?: string;
+                    /** @description `total` (default) or `day`. */
+                    grain?: "total" | "day";
+                    /** @description `none` (default), `campaign`, `ad_set` or `ad`. */
+                    group_by?: "none" | "campaign" | "ad_set" | "ad";
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The forms of the window, per day and group */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        /**
+                         * @example {
+                         *       "data": [
+                         *         {
+                         *           "date": null,
+                         *           "unattributed": false,
+                         *           "campaign_external_id": "120200000000000001",
+                         *           "campaign_name": "Implantes — Formulario",
+                         *           "ad_set_external_id": null,
+                         *           "ad_set_name": null,
+                         *           "ad_external_id": null,
+                         *           "ad_name": null,
+                         *           "people": 12,
+                         *           "submissions": 13,
+                         *           "booked": 3
+                         *         }
+                         *       ],
+                         *       "meta": {
+                         *         "model": "first_touch",
+                         *         "model_source": "profile_default",
+                         *         "timezone": "America/Santiago",
+                         *         "counted_rule": "one_per_person_per_48h",
+                         *         "pending_forms": 0,
+                         *         "credit_complete": true,
+                         *         "grain": "total",
+                         *         "group_by": "campaign",
+                         *         "date_from": "2026-11-01",
+                         *         "date_to": "2026-11-30",
+                         *         "profile_id": "8f14e45f-ceea-467e-adde-3f4694a483fb"
+                         *       }
+                         *     }
+                         */
+                        "application/json": components["schemas"]["FormsResponse"];
+                    };
+                };
+                /** @description `invalid_parameter` (missing or malformed date, bad `model`, `grain` or `group_by`) or `invalid_date_range` (from after to, span over 366 days) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example invalid_parameter */
+                                code: string;
+                                message: string;
+                                status: number;
+                                request_id: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Unauthorized */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example invalid_parameter */
+                                code: string;
+                                message: string;
+                                status: number;
+                                request_id: string;
+                            };
+                        };
+                    };
+                };
+                /** @description `insufficient_scope`: the key does not hold `analytics:read` */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example invalid_parameter */
+                                code: string;
+                                message: string;
+                                status: number;
+                                request_id: string;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/forms/people": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The people who sent a form, with the ad credited to each
+         * @description One row per person with a counted form in the window (`one_per_person_per_48h`: one counted form per person per 48 hours, whichever paths reported it (GoHighLevel, the Atribu tracker, POST /api/v1/events). The person's earliest form opens a 48-hour window; other forms inside it are stored but not counted; the first form after it counts again.).
+         *
+         *     **Which ad.** `credited` is the campaign, ad set and ad that win the credit of the person's FIRST form in the window under `model` (default the profile's own) — the rule of GET /api/v1/forms.
+         *
+         *     **Asking for specific people.** `external_customer_ids=a,b,c` (or repeated `external_customer_id=`) narrows the answer to the people you know by those ids (at most 500 per call). An id this profile does not know returns no row.
+         *
+         *     **Paging.** Newest first form first, `limit` people a page (default 200, max 1000). The order is (`first_form_at` descending, an opaque person key): a person who sends a first form while you page sorts BEFORE the pages already read, so nothing is skipped or repeated; only a person merge or a backdated earlier form can move someone between pages. While `pagination.has_next` is true pass `pagination.cursor` back as `cursor` with the same `date_from` / `date_to` (the cursor also pins the model). A `limit` outside 1–1000 or a cursor this endpoint did not issue is `400 invalid_parameter`.
+         *
+         *     **Never exported.** Forms are not sent to any ad platform by any Conversion Sync rule.
+         *
+         *     Needs `analytics:read`. Person-free beyond your own id: no name, email or phone.
+         */
+        get: {
+            parameters: {
+                query: {
+                    /** @description First day, `YYYY-MM-DD`, profile timezone. */
+                    date_from: string;
+                    /** @description Last day, inclusive. At most 366 days after `date_from`. */
+                    date_to: string;
+                    /** @description The attribution model that decides which ad gets each form's credit: `last_touch`, `first_touch`, `linear`, `time_decay`, `last_non_direct` or `atribu`. **Omitted, the profile's own model** (`default_attribution_model`, what GET /api/v1/profile returns) — not `last_touch`. `meta.model` says which model answered and `meta.model_source` whether it came from the request or the profile. */
+                    model?: string;
+                    /** @description Comma-separated ids (`user_traits.external_id`) to narrow to. At most 500. */
+                    external_customer_ids?: string;
+                    /** @description People per page, 1–1000. Default 200. */
+                    limit?: number;
+                    /** @description `pagination.cursor` from the previous page, unchanged (opaque: it carries no customer or visitor id). Omit for the first page. */
+                    cursor?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description One page of people with a form, newest first form first */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["FormPeopleResponse"];
+                    };
+                };
+                /** @description `invalid_parameter` (bad date, `model`, `limit`, more than 500 ids, a cursor this endpoint did not issue or from another window/model) or `invalid_date_range` */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example invalid_parameter */
+                                code: string;
+                                message: string;
+                                status: number;
+                                request_id: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Unauthorized */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example invalid_parameter */
+                                code: string;
+                                message: string;
+                                status: number;
+                                request_id: string;
+                            };
+                        };
+                    };
+                };
+                /** @description `insufficient_scope`: the key does not hold `analytics:read` */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example invalid_parameter */
+                                code: string;
+                                message: string;
+                                status: number;
+                                request_id: string;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/qualification/questions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The qualifying questions of the profile's «Lead calificado» rules
+         * @description The profile's lead qualification rules — Conversion Sync rules on the `lead_created` conversion that carry `contact_field_conditions` — with each condition's GoHighLevel contact field, operator and the answers it accepts, plus the distinct questions (fields) they read with GoHighLevel's name, key, type and option labels.
+         *
+         *     **How a rule decides.** A rule qualifies a lead when ALL of its `conditions` hold; inside one condition the `values` are alternatives. A lead is qualified when ANY enabled rule qualifies it; not qualified when none does and at least one fails; otherwise it has no answers yet. An invalid stored condition (unknown operator, no non-empty value, `eq` without exactly one value) is dropped and the rest of the rule still applies — what the verdict and the export do.
+         *
+         *     **How answers are compared.** A GoHighLevel field's answer is read as a list of values: a multi-select or checkbox answer is several values, a number or boolean its text, and an empty value is no answer. Every answer and every rule value is normalised the same way: Unicode NFC, trimmed, lower case (no accent folding). `in` holds when at least one of the person's values equals one of `values`; `eq` holds when the person has exactly one distinct value and it equals `values[0]` (two ticked options fail); `not_in` holds when none of the person's values is in `values`. An unanswered field is UNKNOWN for Atribu's per-lead verdict (the rule is undecided, never failed); at the Meta export's send-time GoHighLevel lookup it is unanswered: `in` and `eq` fail, `not_in` holds.
+         *
+         *     **What «qualified» is not.** Atribu's per-lead verdict is judged as soon as the lead exists and again whenever answers arrive; it does not wait for the rule's hold, so an early «no answers» can change. The Meta export decides a lead only after the rule's `send_hold_minutes` (0 when unset; `booking_hold_minutes` does not apply to a lead). Export-only gates — `contact_origin`, `cross_rule_dedup`, the rule's start, dataset routing and origin skips — decide what is SENT and are not part of «qualified». Inside the hold the export decides early from the answers already on file: all conditions hold ⇒ sent at once (the hold waived); one fails ⇒ refused at once; a condition still unanswered (or no GoHighLevel contact yet) ⇒ it waits for the release run, which decides with a GoHighLevel lookup where an unanswered field fails `in` / `eq`. A rule that also filters by `contact_origin` always waits for the release run. The export's refusal (`booking_not_qualified`) is final, while the per-lead verdict can still turn qualified when answers arrive later: «qualified» here does not mean the conversion was sent to an ad platform.
+         *
+         *     **Configuration only.** No person, no answer and no count of people: nothing here is read from a contact. A rule's `name` is the owner's internal text: a linked app's key gets `name: null`.
+         *
+         *     **Names.** Read from the location's GoHighLevel custom-field list (scope `locations/customFields.readonly`), reused for up to 5 minutes; when it cannot be read, `labels_error` says why and the ids are still listed. A profile with no such rule answers empty lists and makes no GoHighLevel call.
+         *
+         *     Needs `conversions:read`; a linked app's key on the profile may read it.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The rules and their questions */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["QualificationQuestions"];
+                            meta: {
+                                /** @example uuid */
+                                profile_id: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Unauthorized */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example insufficient_scope */
+                                code: string;
+                                message: string;
+                                status: number;
+                                request_id: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Missing the conversions:read scope */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example insufficient_scope */
+                                code: string;
+                                message: string;
+                                status: number;
+                                request_id: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Rate limited */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example insufficient_scope */
+                                code: string;
+                                message: string;
+                                status: number;
+                                request_id: string;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/attribution/voided-bookings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Count bookings voided as invalid or cancelled, per ad
+         * @description Bookings whose GoHighLevel appointment was marked **invalid** or **cancelled**, per ad, ad set or campaign, for a window of booking dates.
+         *
+         *     These bookings are **excluded from every other number** — conversion counts, revenue, ROAS, Top Performers and every ad-platform export — and hold no attribution credit. This endpoint shows the ad each one WOULD be credited to under `model`, so you can see which ads bring bookings that end up invalid. It is the only read that sees them by ad.
+         *
+         *     **Counts only.** No person, booking or contact id is returned.
+         *
+         *     `totals.not_projected` counts voided bookings not evaluated yet; they are never reported as having no ad. Days are in the profile's time zone. Durable tables only, so any range up to 366 days is supported.
+         */
+        get: {
+            parameters: {
+                query: {
+                    /** @description Required. YYYY-MM-DD (booking date), in the profile's time zone. */
+                    date_from: string;
+                    /** @description Required. YYYY-MM-DD, inclusive. At most 366 days after `date_from`. */
+                    date_to: string;
+                    /** @description Bucket grain. Defaults to `ad`. */
+                    group_by?: "ad" | "ad_set" | "campaign";
+                    /** @description Attribution model. Defaults to `last_touch`. */
+                    model?: "last_touch" | "first_touch" | "linear" | "time_decay" | "last_non_direct" | "atribu";
+                    /** @description How many buckets to return, 1 to 1000. Defaults to 100. */
+                    limit?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Voided bookings per ad, ad set or campaign */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["VoidedBookings"];
+                            meta: {
+                                /** @example uuid */
+                                profile_id: string;
+                                /** @example 2026-11-01 */
+                                date_from?: string;
+                                /** @example 2026-11-14 */
+                                date_to?: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Missing or malformed date range, or an invalid `group_by`, `model` or `limit` */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example invalid_parameter */
+                                code: string;
+                                message: string;
+                                status: number;
+                                request_id: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Unauthorized */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example invalid_parameter */
+                                code: string;
+                                message: string;
+                                status: number;
+                                request_id: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Missing the analytics:read scope */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example invalid_parameter */
+                                code: string;
+                                message: string;
+                                status: number;
+                                request_id: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Rate limited */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example invalid_parameter */
+                                code: string;
+                                message: string;
+                                status: number;
+                                request_id: string;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ads/bookings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Bookings per ad by their current state
+         * @description GoHighLevel bookings per ad (default), ad set or campaign: how many, how many people, how many are pending, unmarked, attended, no-show, invalid or cancelled now, and per Meta event whether they were sent.
+         *
+         *     A **booking** is one person's GoHighLevel appointment, together with every further appointment the same person makes within 30 days of the previous one (a reschedule, or a second call after an attended one): those are calls of the same booking, listed in `calls`, never a further booking of the ad. Tracker and opportunity rows of an appointment are not counted again, and a booking excluded from every count for another reason (a test contact, …) is left out. A booking is in range when its FIRST call was MADE inside it, in the profile's time zone, and is credited as that call. Its **state** is `attended` when any of its calls was; otherwise the current state of its latest call: `pending` (meeting ahead, no result), `unmarked` (meeting passed, no result recorded), `no_show`, `invalid` or `cancelled`.
+         *
+         *     Credit follows `model`. An invalid or cancelled booking is excluded from attribution, so its credit is the one it would have held; one voided before that credit was kept is counted in `not_projected` only.
+         *
+         *     **Calendars.** Without `calendar_ids` only the profile's sales calendars are counted: the ones its live booking Sync Rules name in `source_config.calendar_ids` (a support or onboarding session booked by an existing customer would otherwise be credited to the ad they touched months before). When no rule names a calendar, every calendar is counted. `calendar_ids=all` counts every calendar; a list counts exactly those. `applied_calendar_ids` states which set was counted.
+         *
+         *     A profile that sets `booking_calendar_ids` (`PATCH /api/v1/profile/attribution-settings`) counts only those calendars everywhere: an appointment in any other calendar is not a Booking, so it is never listed, counted or credited here, the default is every calendar it counts, and a calendar outside the set is dropped from `calendar_ids`.
+         *
+         *     **Scope:** `campaign_ids` / `ad_set_ids` count only the credit inside those campaigns / ad sets (the Ads Manager drill-down); `totals` is then Σ `rows` and `no_ad` is empty.
+         *
+         *     **Reconciles:** Σ `rows[].bookings` + `no_ad.bookings` = `totals.bookings` when `rows_total` = `rows.length`; `totals.bookings` + `not_projected` = every booking in range.
+         *
+         *     **Sends.** Per booking and Meta event: `sent` when a delivery of the booking, or of the sibling row Atribu sent in its place, was sent; else `voided_before_send` when it was voided before sending; else `waiting` while no delivery is recorded and the rule's send hold has not elapsed (approximate: a held booking records nothing until it is released); else `not_sent`.
+         *
+         *     Counts and the merchant's own ad ids and spend only; the people are `GET /api/v1/ads/bookings/list`.
+         */
+        get: {
+            parameters: {
+                query: {
+                    /** @description Required. YYYY-MM-DD (booking date), profile time zone. `date_from` is accepted too. */
+                    from: string;
+                    /** @description Required. YYYY-MM-DD, inclusive, at most 366 days after `from`. `date_to` is accepted too. */
+                    to: string;
+                    /** @description Defaults to `ad`. */
+                    level?: "ad" | "ad_set" | "campaign";
+                    /** @description Attribution model. Defaults to `last_touch`. */
+                    model?: "last_touch" | "first_touch" | "linear" | "time_decay" | "last_non_direct" | "atribu";
+                    /** @description Comma-separated GoHighLevel calendar ids (at most 200), or `all` for every calendar. Omit for the default: every calendar the profile counts when it sets `booking_calendar_ids`, else the calendars its booking Sync Rules name (every calendar when none does). */
+                    calendar_ids?: string;
+                    /** @description Rows to return, 1 to 1000. Defaults to 200. */
+                    limit?: string;
+                    /** @description Comma-separated campaign ids, at most 200: count only the credit that landed on entities inside these campaigns. `rows` and `rows_total` are then the in-scope entities (the cut by `limit` comes after the scope), `totals` is the sum of them (under a multi-touch model, the in-scope share of each booking), and `no_ad` and `not_projected` are empty. `calendars` and `has_booking_states` do not depend on it. An empty value, more than 200 ids or an id over 128 characters is a 400. */
+                    campaign_ids?: string;
+                    /** @description Comma-separated ad set ids, at most 200, scoped exactly like `campaign_ids` (both: inside both). `level=ad_set` or `level=ad` only; at `level=campaign` it is a 400. */
+                    ad_set_ids?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Bookings per entity by state and send status */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["AdBookings"];
+                            meta: {
+                                /** @example uuid */
+                                profile_id: string;
+                                /** @example 2026-11-01 */
+                                date_from?: string;
+                                /** @example 2026-11-25 */
+                                date_to?: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Missing or malformed date range, or an invalid `level`, `model`, `calendar_ids`, `limit`, `campaign_ids` or `ad_set_ids` */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example invalid_parameter */
+                                code: string;
+                                message: string;
+                                status: number;
+                                request_id: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Unauthorized */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example invalid_parameter */
+                                code: string;
+                                message: string;
+                                status: number;
+                                request_id: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Missing the campaigns:read scope */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example invalid_parameter */
+                                code: string;
+                                message: string;
+                                status: number;
+                                request_id: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Rate limited */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example invalid_parameter */
+                                code: string;
+                                message: string;
+                                status: number;
+                                request_id: string;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ads/bookings/list": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The bookings behind one ad's row
+         * @description The bookings credited to one entity of `GET /api/v1/ads/bookings` (`key` = its id at `level`), or with `key=none` the ones in its `no_ad` bucket, newest first, each with its state, credit, calendar, Meta send status per event and the customer.
+         *
+         *     A **booking** is one person's GoHighLevel appointment, together with every further appointment the same person makes within 30 days of the previous one (a reschedule, or a second call after an attended one): those are calls of the same booking, listed in `calls`, never a further booking of the ad. Tracker and opportunity rows of an appointment are not counted again, and a booking excluded from every count for another reason (a test contact, …) is left out. A booking is in range when its FIRST call was MADE inside it, in the profile's time zone, and is credited as that call. Its **state** is `attended` when any of its calls was; otherwise the current state of its latest call: `pending` (meeting ahead, no result), `unmarked` (meeting passed, no result recorded), `no_show`, `invalid` or `cancelled`.
+         *
+         *     Credit follows `model`. An invalid or cancelled booking is excluded from attribution, so its credit is the one it would have held; one voided before that credit was kept is counted in `not_projected` only.
+         *
+         *     **Calendars.** Without `calendar_ids` only the profile's sales calendars are counted: the ones its live booking Sync Rules name in `source_config.calendar_ids` (a support or onboarding session booked by an existing customer would otherwise be credited to the ad they touched months before). When no rule names a calendar, every calendar is counted. `calendar_ids=all` counts every calendar; a list counts exactly those. `applied_calendar_ids` states which set was counted.
+         *
+         *     A profile that sets `booking_calendar_ids` (`PATCH /api/v1/profile/attribution-settings`) counts only those calendars everywhere: an appointment in any other calendar is not a Booking, so it is never listed, counted or credited here, the default is every calendar it counts, and a calendar outside the set is dropped from `calendar_ids`.
+         *
+         *     **Personal data:** `customer_label` is the customer's name, email or phone, so this route needs `customers:read` and every request is recorded in the PII access log.
+         */
+        get: {
+            parameters: {
+                query: {
+                    /** @description Required. YYYY-MM-DD (booking date), profile time zone. `date_from` is accepted too. */
+                    from: string;
+                    /** @description Required. YYYY-MM-DD, inclusive, at most 366 days after `from`. `date_to` is accepted too. */
+                    to: string;
+                    /** @description Defaults to `ad`. */
+                    level?: "ad" | "ad_set" | "campaign";
+                    /** @description Attribution model. Defaults to `last_touch`. */
+                    model?: "last_touch" | "first_touch" | "linear" | "time_decay" | "last_non_direct" | "atribu";
+                    /** @description Comma-separated GoHighLevel calendar ids (at most 200), or `all` for every calendar. Omit for the default: every calendar the profile counts when it sets `booking_calendar_ids`, else the calendars its booking Sync Rules name (every calendar when none does). */
+                    calendar_ids?: string;
+                    /** @description Required. The entity id at `level`, or `none` for the no-ad bucket. */
+                    key: string;
+                    /** @description Only bookings in this state. */
+                    state?: "pending" | "unmarked" | "attended" | "no_show" | "invalid" | "cancelled";
+                    /** @description Bookings to return, 1 to 500. Defaults to 100. */
+                    limit?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The bookings behind the bucket */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["AdBookingList"];
+                            meta: {
+                                /** @example uuid */
+                                profile_id: string;
+                                /** @example 2026-11-01 */
+                                date_from?: string;
+                                /** @example 2026-11-25 */
+                                date_to?: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Missing or malformed date range or `key`, or an invalid `level`, `model`, `state`, `calendar_ids` or `limit` */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example invalid_parameter */
+                                code: string;
+                                message: string;
+                                status: number;
+                                request_id: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Unauthorized */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example invalid_parameter */
+                                code: string;
+                                message: string;
+                                status: number;
+                                request_id: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Missing the customers:read scope */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -29756,6 +30956,8 @@ export interface paths {
          *     - `level=campaign|ad_set|ad` — `data` is `AdsRankingDTO[]`: every entity at that level, no limit, `filter[…]`-aware. Its rows publish `platform_id` (the provider's own id) alongside `entity_id` (the internal uuid) — use `platform_id` for a deep link back into the ads surface.
          *
          *     **Filters** apply only when `level` is set — the default top-N shape ignores them. `filter[<dimension>]=<operator>:<value>`, e.g. `filter[channel]=is:Paid Social` — the same parser `/breakdown` and `/drill` accept. Operators: `is`, `is_not`, `contains`, `not_contains`. A malformed entry is silently skipped rather than rejected; a dimension the engine cannot scope spend by returns an empty result set rather than 400ing.
+         *
+         *     **Scope to campaigns / ad sets** (only when `level` is set): `campaign_ids` and `ad_set_ids` keep the entities inside those campaigns and ad sets (both: inside both), the drill-down Meta Ads Manager offers. The hierarchy comes from the ad catalog, so an entity the catalog does not know is never in a scoped answer.
          */
         get: {
             parameters: {
@@ -29765,6 +30967,10 @@ export interface paths {
                     model?: string;
                     limit?: string;
                     level?: string;
+                    /** @description Only with `level`. Comma-separated campaign ids (the provider's own, `platform_id` at `level=campaign`), at most 200: only entities inside those campaigns are returned — the ad sets of these campaigns at `level=ad_set`, their ads at `level=ad`, the campaigns themselves at `level=campaign`. Each row's numbers are unchanged; the scope only picks which rows. An empty value, more than 200 ids, an id over 128 characters, or the parameter without `level`, is a 400. */
+                    campaign_ids?: string;
+                    /** @description Only with `level=ad_set` or `level=ad`. Comma-separated ad set ids, at most 200: only those ad sets (`level=ad_set`) or their ads (`level=ad`). Combined with `campaign_ids`, an entity must be inside both. At `level=campaign` it is a 400 (a campaign holds many ad sets). */
+                    ad_set_ids?: string;
                     /** @description Filter by channel: `<operator>:<value>`, where operator is `is` | `is_not` | `contains` | `not_contains`. Only applied on the `?level=` (ads-ranking) shape — the default top-N shape ignores filters. A malformed entry (missing colon, empty value) is silently skipped rather than rejected, and the dimension is not otherwise validated. */
                     "filter[channel]"?: string;
                     /** @description Filter by referrer: `<operator>:<value>`, where operator is `is` | `is_not` | `contains` | `not_contains`. Only applied on the `?level=` (ads-ranking) shape — the default top-N shape ignores filters. A malformed entry (missing colon, empty value) is silently skipped rather than rejected, and the dimension is not otherwise validated. */
@@ -32376,7 +33582,7 @@ export interface paths {
                         "application/json": components["schemas"]["ErrorResponse"];
                     };
                 };
-                /** @description Validation error (content shape unsupported for this channel); on email, `recipient_rejected` (the provider refused this recipient) or `provider_error` (any other provider refusal of this request — `provider_code` / `provider_message` say why; an identical retry fails the same way) */
+                /** @description Validation error (content shape unsupported for this channel); on email, `recipient_rejected` (the provider refused this recipient) or `provider_error` (any other provider refusal of this request — `provider_code` / `provider_message` say why; an identical retry fails the same way). On WhatsApp, Instagram and Messenger, `send_outcome_unknown`: Meta answered 5xx or 408 (whatever error code its body carries), answered 2xx with no readable JSON body, did not answer within the client timeout (WhatsApp 20 s, Instagram and Messenger 10 s), or the connection broke after the request reached it — the message may have been delivered, so do not resend it automatically; the same `Idempotency-Key` replays this answer for 24 hours. Two refusals on those channels have their own code, nothing sent: `account_temporarily_restricted` (Meta restricted the account, error 368; check its status in Meta; `Retry-After` only when Meta gives a time) and `attachment_refused` (Meta refused the attached file: Messenger/Instagram 100/2018007, 2018008, 2018047, 2018109, 2018294; WhatsApp 131053); `provider_code` / `provider_message` carry Meta's code and words */
                 422: {
                     headers: {
                         [name: string]: unknown;
@@ -32394,8 +33600,17 @@ export interface paths {
                         "application/json": components["schemas"]["ErrorResponse"];
                     };
                 };
-                /** @description Transient upstream failure — the provider (Meta, Gmail, Microsoft Graph) was unreachable, timed out or answered 5xx. `provider_error`; a retry may succeed. 503 when the provider itself said unavailable. */
+                /** @description Upstream failure before the provider took the send — the provider (Meta, Gmail, Microsoft Graph) could not be reached, Meta refused the send with an error Atribu reads as temporary (a 4xx), or (email) the provider answered 5xx. `provider_error`; a retry may succeed. 503 when the provider itself said unavailable. A Meta send that may have gone out is never a 502: it is `422 send_outcome_unknown`. */
                 502: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description `service_unavailable` with `Retry-After: 5`: Atribu could not READ what the send needs — the API key, the connection or its OAuth grant (its database did not answer) — or could not confirm the `Idempotency-Key` claim before calling the provider. Nothing was sent; retry the same request. (Also, on email, the provider itself said it was unavailable.) */
+                503: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -32785,7 +34000,7 @@ export interface paths {
         put?: never;
         /**
          * Send a DM to the user who left an IG comment
-         * @description Targets Meta's `recipient.comment_id` send path — the message lands as a DM in the comment-to-DM thread. Requires `instagram` scope.
+         * @description Targets Meta's `recipient.comment_id` send path — the message lands as a DM in the comment-to-DM thread. Requires `instagram` scope. Two permanent Meta refusals answer `422` with their own code and must not be retried: `meta_user_not_found` (the commenter's account is gone or blocked the page, Meta 100/2534014) and `private_reply_unavailable` (this comment cannot take a private reply: one per comment, within 7 days, while it exists; Meta 100/2534025).
          */
         post: {
             parameters: {
@@ -32844,6 +34059,15 @@ export interface paths {
                         "application/json": components["schemas"]["ErrorResponse"];
                     };
                 };
+                /** @description `meta_user_not_found` or `private_reply_unavailable`: Meta refused for good; do not retry */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
             };
         };
         delete?: never;
@@ -32863,7 +34087,7 @@ export interface paths {
         put?: never;
         /**
          * Post a public reply on an IG comment thread
-         * @description Posts directly to `/<comment-id>/replies` — visible to everyone, not a DM. Requires `instagram` scope.
+         * @description Posts directly to `/<comment-id>/replies` — visible to everyone, not a DM. Requires `instagram` scope. When Meta cannot find the commenter's account (deleted, or it blocked the page; Meta 100/2534014) the answer is `422 meta_user_not_found`: permanent, do not retry.
          */
         post: {
             parameters: {
@@ -32915,6 +34139,15 @@ export interface paths {
                 };
                 /** @description Connection not found */
                 404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description `meta_user_not_found`: Meta refused for good; do not retry */
+                422: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -33392,12 +34625,15 @@ export interface paths {
         put?: never;
         /**
          * Create a calendar event
-         * @description Creates an event on an Atribu booking calendar. `calendar_id` is required and must be an Atribu-created booking calendar for the connection (creating events on `primary`/unknown calendars is rejected with `calendar_unsupported` 422). `start`/`end` are required — pass `date_time` (timed) or `date` (all-day). `extended_private` round-trips back on the inbound `calendar.event.changed` fan-out, so consumers can tag their own link id (e.g. `vitrina_appointment_id`). `send_updates` controls whether Google emails attendees. Requires the `calendar` scope.
+         * @description Creates an event on an Atribu booking calendar. `calendar_id` is required and must be an Atribu-created booking calendar for the connection (creating events on `primary`/unknown calendars is rejected with `calendar_unsupported` 422). `start`/`end` are required — pass `date_time` (timed) or `date` (all-day). `extended_private` round-trips back on the inbound `calendar.event.changed` fan-out, so consumers can tag their own link id (e.g. `vitrina_appointment_id`). `send_updates` controls whether Google emails attendees. `transparency: "transparent"` keeps the event out of the person's busy time; `reminders` sets the event's own alerts (a calendar Atribu creates has no default reminders). Requires the `calendar` scope.
          */
         post: {
             parameters: {
                 query?: never;
-                header?: never;
+                header?: {
+                    /** @description Optional. A client-generated retry token, unique per logical create. Scoped to your API key, this route and this key: a repeat within 24 hours replays the first response verbatim and creates nothing at Google, a repeat that arrives while the first create is still in flight answers 409 `idempotency_key_in_flight` (retry with backoff; after 2 minutes an unanswered first attempt is taken over and the create runs), and a repeat carrying a different body answers 409 `idempotency_key_conflict` (mint a fresh key). Only a 2xx is stored, so a create that failed can be retried under the same key. `@atribu/node` sends one on every create. Omit the header and every request creates an event, as before. */
+                    "Idempotency-Key"?: string;
+                };
                 path?: never;
                 cookie?: never;
             };
@@ -33444,10 +34680,32 @@ export interface paths {
                          */
                         send_updates?: "all" | "externalOnly" | "none";
                         /**
+                         * @description `opaque` (Google's default) marks the time busy to anyone reading free/busy; `transparent` leaves it free.
+                         * @enum {string}
+                         */
+                        transparency?: "opaque" | "transparent";
+                        /** @description The event's reminders (Google `reminders`). Omitted: Google's default for a new event; unchanged on update. */
+                        reminders?: {
+                            /** @description Use the calendar's default reminders. A calendar Atribu creates has none, so `true` there means no reminder. */
+                            use_default: boolean;
+                            /** @description The event's own reminders (max 5). Only with `use_default: false`; `[]` means none. */
+                            overrides?: {
+                                /** @enum {string} */
+                                method: "popup" | "email";
+                                /** @description Minutes before the start (max 40320 = 4 weeks). */
+                                minutes: number;
+                            }[];
+                        };
+                        /**
                          * @description Ask Google for a fresh Meet room on the new event; the link comes back as `hangout_link`.
                          * @enum {string}
                          */
                         conference?: "google_meet";
+                        /**
+                         * @description With `conference`: open the new Meet room so anyone with the link joins without knocking. Best-effort — it needs the optional `meetings.space.settings` Google permission on the connection; the response's `conference_access` says whether it took.
+                         * @enum {string}
+                         */
+                        conference_access?: "open";
                     };
                 };
             };
@@ -33481,9 +34739,23 @@ export interface paths {
                                     date: string | null;
                                     time_zone: string | null;
                                 } | null;
+                                /**
+                                 * @description `open` when the Meet room was opened to anyone with the link; null when it was not asked for or could not be applied (the room keeps Google's default access).
+                                 * @enum {string|null}
+                                 */
+                                conference_access: "open" | null;
                             };
                             meta: components["schemas"]["Meta"];
                         };
+                    };
+                };
+                /** @description `invalid_parameter`: an `Idempotency-Key` longer than 256 characters */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
                     };
                 };
                 /** @description Missing `calendar` scope or unauthorized connection */
@@ -33495,7 +34767,7 @@ export interface paths {
                         "application/json": components["schemas"]["ErrorResponse"];
                     };
                 };
-                /** @description Connection not ready / needs reconnection */
+                /** @description Connection not ready / needs reconnection (`connection_not_ready`), or an `Idempotency-Key` replayed while the first create is still in flight (`idempotency_key_in_flight`) or reused for a different request body (`idempotency_key_conflict`) */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -33506,6 +34778,15 @@ export interface paths {
                 };
                 /** @description Validation error (e.g. start/end missing date_time and date) */
                 422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description `rate_limit_exceeded`: Google Calendar is rate limiting the connection (or the key hit Atribu's own limit); `quota_exceeded`: Google reported a usage limit for the account or the daily quota. Nothing was written; retry after `Retry-After`. */
+                429: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -33604,6 +34885,15 @@ export interface paths {
                         "application/json": components["schemas"]["ErrorResponse"];
                     };
                 };
+                /** @description `rate_limit_exceeded`: Google Calendar is rate limiting the connection (or the key hit Atribu's own limit); `quota_exceeded`: Google reported a usage limit for the account or the daily quota. Nothing was written; retry after `Retry-After`. */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
                 /** @description Upstream provider error */
                 502: {
                     headers: {
@@ -33671,6 +34961,23 @@ export interface paths {
                          * @enum {string}
                          */
                         send_updates?: "all" | "externalOnly" | "none";
+                        /**
+                         * @description `opaque` (Google's default) marks the time busy to anyone reading free/busy; `transparent` leaves it free.
+                         * @enum {string}
+                         */
+                        transparency?: "opaque" | "transparent";
+                        /** @description The event's reminders (Google `reminders`). Omitted: Google's default for a new event; unchanged on update. */
+                        reminders?: {
+                            /** @description Use the calendar's default reminders. A calendar Atribu creates has none, so `true` there means no reminder. */
+                            use_default: boolean;
+                            /** @description The event's own reminders (max 5). Only with `use_default: false`; `[]` means none. */
+                            overrides?: {
+                                /** @enum {string} */
+                                method: "popup" | "email";
+                                /** @description Minutes before the start (max 40320 = 4 weeks). */
+                                minutes: number;
+                            }[];
+                        };
                     };
                 };
             };
@@ -33729,6 +35036,15 @@ export interface paths {
                 };
                 /** @description Validation error */
                 422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description `rate_limit_exceeded`: Google Calendar is rate limiting the connection (or the key hit Atribu's own limit); `quota_exceeded`: Google reported a usage limit for the account or the daily quota. Nothing was written; retry after `Retry-After`. */
+                429: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -33877,6 +35193,15 @@ export interface paths {
                 };
                 /** @description Validation error */
                 422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description `rate_limit_exceeded`: Google Calendar is rate limiting the connection (or the key hit Atribu's own limit); `quota_exceeded`: Google reported a usage limit for the account or the daily quota. Nothing was written; retry after `Retry-After`. */
+                429: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -34049,6 +35374,15 @@ export interface paths {
                         "application/json": components["schemas"]["ErrorResponse"];
                     };
                 };
+                /** @description `rate_limit_exceeded`: Google Calendar is rate limiting the connection (or the key hit Atribu's own limit); `quota_exceeded`: Google reported a usage limit for the account or the daily quota. Nothing was written; retry after `Retry-After`. */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
                 /** @description Upstream provider error */
                 502: {
                     headers: {
@@ -34130,6 +35464,15 @@ export interface paths {
                 };
                 /** @description `{calendarId}` is not an Atribu-created calendar (`calendar_unsupported`) */
                 422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description `rate_limit_exceeded`: Google Calendar is rate limiting the connection (or the key hit Atribu's own limit); `quota_exceeded`: Google reported a usage limit for the account or the daily quota. Nothing was written; retry after `Retry-After`. */
+                429: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -47519,7 +48862,109 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * One clinic report preview, as its sender sees it
+         * @description The preview plus exactly who a send would reach (the clinic's report recipients, as the agency's admins configured them) and whether the caller can send it now. For the person who sends a clinic's weekly client copy: a workspace admin, or the clinic's Executive. A preview of a clinic outside the caller's reach (for an Executive, outside their Portfolio) is a 404; any other member gets 403.
+         *
+         *     **Session bearers only.** An `atb_live_` key is minted for exactly one Profile and has no workspace to read across — `insufficient_scope` (403) naming the profile-scoped alternative. Construct the client with a Supabase session token.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description The preview id. */
+                    previewId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The preview, its recipients and whether it can be sent */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["ReportPreviewToSend"];
+                            meta: {
+                                /** @example uuid */
+                                workspace_id: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Malformed body, unknown field, or an invalid parameter */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example insufficient_scope */
+                                code: string;
+                                message: string;
+                                status: number;
+                                request_id: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Missing or invalid API key */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example insufficient_scope */
+                                code: string;
+                                message: string;
+                                status: number;
+                                request_id: string;
+                            };
+                        };
+                    };
+                };
+                /** @description The key lacks the required scope */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example insufficient_scope */
+                                code: string;
+                                message: string;
+                                status: number;
+                                request_id: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Rate limited */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example insufficient_scope */
+                                code: string;
+                                message: string;
+                                status: number;
+                                request_id: string;
+                            };
+                        };
+                    };
+                };
+            };
+        };
         put?: never;
         post?: never;
         delete?: never;
@@ -47651,6 +49096,145 @@ export interface paths {
                 };
             };
         };
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspaceId}/reports/previews/{previewId}/send": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send a prepared clinic report to the clinic
+         * @description Sends this week's prepared client copy of a clinic report (a preview waiting for a person: its clinic is on manual send) to the clinic's recipients, as the agency's admins configured them. The body is empty: nothing about the report or the recipients can be changed here. The send goes out within minutes through the same path as every scheduled send (one message per recipient, unsubscribe links, suppressions) and is recorded as a manual send by the caller.
+         *
+         *     Callable by a workspace admin, or by the clinic's Executive for a clinic in their Portfolio (a clinic outside it is a 404). Pressing it twice is harmless: once a send was requested the preview is answered as it is and nothing is sent again.
+         *
+         *     **409 `invalid_state`** when the preview is not waiting for a person (admin-held, already sent, superseded by a newer week) or the clinic has no recipients. **403 `app_provisioned_workspace`** for a workspace provisioned by a consumer app.
+         *
+         *     **Session bearers only.** An `atb_live_` key is minted for exactly one Profile and has no workspace to read across — `insufficient_scope` (403) naming the profile-scoped alternative. Construct the client with a Supabase session token.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description The preview id. */
+                    previewId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The preview after the send was requested (or as it already was) */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["ReportPreview"];
+                            meta: {
+                                /** @example uuid */
+                                workspace_id: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Malformed body, unknown field, or an invalid parameter */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example insufficient_scope */
+                                code: string;
+                                message: string;
+                                status: number;
+                                request_id: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Missing or invalid API key */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example insufficient_scope */
+                                code: string;
+                                message: string;
+                                status: number;
+                                request_id: string;
+                            };
+                        };
+                    };
+                };
+                /** @description The key lacks the required scope */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example insufficient_scope */
+                                code: string;
+                                message: string;
+                                status: number;
+                                request_id: string;
+                            };
+                        };
+                    };
+                };
+                /** @description The preview cannot be sent by a person now */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example insufficient_scope */
+                                code: string;
+                                message: string;
+                                status: number;
+                                request_id: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Rate limited */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example insufficient_scope */
+                                code: string;
+                                message: string;
+                                status: number;
+                                request_id: string;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/workspaces/{workspaceId}/reports/recipients": {
@@ -52386,7 +53970,7 @@ export interface paths {
          *
          *     **Which workspaces.** Only ones this app provisioned: the workspace must hold a `profiles` row stamped `provisioned_by = <this app's client_id>` — what `POST /api/v1/profiles` writes for every dealer. A bare workspace from `POST /api/v1/workspaces` (Basic branch) qualifies once it holds one such profile. Any other workspace answers `404 not_found`, identical to one that does not exist.
          *
-         *     **The owner membership is off limits.** It is set by provisioning and is the row RLS resolves a direct sign-in through. Assigning `owner`, changing the owner's role, or removing the owner all answer `409 invalid_state`.
+         *     **The owner membership is off limits.** It is set by provisioning and is the row RLS resolves a direct sign-in through. Assigning `owner`, changing the owner's role, or removing the owner all answer `409 invalid_state`. **So does an Executive's membership** (a guest the workspace marked from its Executives screen in Atribu): changing or removing it here answers `409 invalid_state`; it is managed from that screen.
          */
         put: {
             parameters: {
@@ -52548,7 +54132,7 @@ export interface paths {
          *
          *     **Which workspaces.** Only ones this app provisioned: the workspace must hold a `profiles` row stamped `provisioned_by = <this app's client_id>` — what `POST /api/v1/profiles` writes for every dealer. A bare workspace from `POST /api/v1/workspaces` (Basic branch) qualifies once it holds one such profile. Any other workspace answers `404 not_found`, identical to one that does not exist.
          *
-         *     **The owner membership is off limits.** It is set by provisioning and is the row RLS resolves a direct sign-in through. Assigning `owner`, changing the owner's role, or removing the owner all answer `409 invalid_state`.
+         *     **The owner membership is off limits.** It is set by provisioning and is the row RLS resolves a direct sign-in through. Assigning `owner`, changing the owner's role, or removing the owner all answer `409 invalid_state`. **So does an Executive's membership** (a guest the workspace marked from its Executives screen in Atribu): changing or removing it here answers `409 invalid_state`; it is managed from that screen.
          */
         delete: {
             parameters: {
@@ -62541,6 +64125,8 @@ export interface paths {
                                         landing_path_prefixes: string[];
                                     } | null;
                                     conversion_count: number;
+                                    /** @description The Sync Rules this dataset is dedicated to (`[]` for an ordinary dataset): only they send to it, and it takes no part in the per-service routing. */
+                                    signal_rule_ids?: string[];
                                     /** @description Delivering ad sets of the profile's ad account whose `promoted_object` names this dataset, read live best effort. Null when unknown (the Meta read failed) — never 0 for unknown. */
                                     ad_sets_optimizing: number | null;
                                     /**
@@ -62646,6 +64232,8 @@ export interface paths {
                                 path_prefix?: string | null;
                             }[];
                         };
+                        /** @description DEDICATE an existing dataset (`dataset_id` required) to these Sync Rules of the profile: only they send to it, and they send to Meta only through it. It takes no part in the per-service routing, so every other rule keeps going to the dataset routing picks. Meant for a dataset the business already has (for example its older pixel, to keep one event feeding it under the name its ad sets optimize on): it may have fired, keeps its own name, and gets no mirrored custom conversions. The route still needs a `key`; its selectors are not used. A rule id that is not a live rule of the profile is `422`. */
+                        signal_rule_ids?: string[];
                         /** @description Adopt a dataset that has already received events. Refused by default: a Clean Dataset has zero history. */
                         allow_fired?: boolean;
                         /** @description Perform every read (Meta included) and no write; the response lists the steps an apply would take. */
@@ -76139,7 +77727,7 @@ export interface paths {
         };
         /**
          * Get the profile's attribution windows
-         * @description The four window settings that decide how far back a touch still gets credit for a conversion: `click_window_days`, `view_window_hours`, `first_touch_window_days` and `cash_window_days`. Returns the table's own defaults (30 / 24 / 90 / null) when the profile has no `profile_attribution_settings` row yet — the same behavior the console's settings page has always had.
+         * @description The four window settings that decide how far back a touch still gets credit for a conversion: `click_window_days`, `view_window_hours`, `first_touch_window_days` and `cash_window_days`; and `booking_calendar_ids`, the GoHighLevel calendars whose appointments are Bookings (null = every calendar). Returns the table's own defaults (30 / 24 / 90 / null / null) when the profile has no `profile_attribution_settings` row yet — the same behavior the console's settings page has always had.
          *
          *     This is a NARROW slice of that table: session timeout/mode, geo/user-agent/channel enrichment toggles and the Meta/Google export switches live on the same row but have no v1 surface yet and are not returned here.
          */
@@ -76227,11 +77815,13 @@ export interface paths {
         head?: never;
         /**
          * Update the profile's attribution windows
-         * @description A PARTIAL update over the four window columns — an omitted key is left untouched, matching `PATCH /api/v1/profile`'s convention. `cash_window_days: null` clears the override (cash conversions fall back to the normal windows); omitting it leaves the current value alone.
+         * @description A PARTIAL update over the four window columns and `booking_calendar_ids` — an omitted key is left untouched, matching `PATCH /api/v1/profile`'s convention. `cash_window_days: null` clears the override (cash conversions fall back to the normal windows); omitting it leaves the current value alone.
+         *
+         *     `booking_calendar_ids` decides which GoHighLevel calendars hold Bookings; `null` counts every calendar. Changing it re-evaluates the profile's past appointments in the replay below: appointments in a calendar left out stop counting (and their ad credit is cleared), appointments in a calendar added back count again. A set that leaves out a calendar an ENABLED booking Sync Rule sends answers `409 invalid_state` naming the calendars — that rule would otherwise stop sending without a word.
          *
          *     A window change redefines which touches attach to which conversion RETROACTIVELY, so every successful save enqueues ONE full-profile attribution replay — reported as `replay_queued` (+ `replay_error` when it could not be queued), the same non-fatal, REPORTED tail `POST /api/v1/channel-rules` uses for the identical reason. An empty body (no recognized field) is a no-op: it returns the current settings unchanged with `replay_queued: false`.
          *
-         *     Out-of-range values answer `400 invalid_parameter` naming the field: `click_window_days` 1–365, `view_window_hours` 1–168, `first_touch_window_days` 1–365, `cash_window_days` null or 1–730.
+         *     Out-of-range values answer `400 invalid_parameter` naming the field: `click_window_days` 1–365, `view_window_hours` 1–168, `first_touch_window_days` 1–365, `cash_window_days` null or 1–730, `booking_calendar_ids` null or 1–50 distinct non-empty strings (an empty array is rejected).
          */
         patch: {
             parameters: {
@@ -76297,6 +77887,23 @@ export interface paths {
                 };
                 /** @description Missing the goals:write scope */
                 403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example invalid_parameter */
+                                code: string;
+                                message: string;
+                                status: number;
+                                request_id: string;
+                            };
+                        };
+                    };
+                };
+                /** @description `invalid_state`: `booking_calendar_ids` leaves out a calendar an enabled booking Sync Rule sends */
+                409: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -77825,7 +79432,9 @@ export interface paths {
         head?: never;
         /**
          * Update the profile's tracker and enrichment settings
-         * @description A PARTIAL update — an omitted key is left untouched. `export_meta_enabled` / `export_google_enabled` are not accepted: they are owned by Conversion Sync.
+         * @description A PARTIAL update — an omitted key is left untouched. `export_meta_enabled` / `export_google_enabled` are not accepted: they are owned by Conversion Sync. `engaged_visit_export_ready` / `engaged_visit_export_blocker` are read-only.
+         *
+         *     `engaged_visit_enabled` is accepted whatever the profile's export setup: the response says in `engaged_visit_export_ready` / `engaged_visit_export_blocker` whether enabling will actually reach Meta, and it changes nothing stored, so it queues no replay. It only reaches a page after the tracker snippet is re-installed.
          *
          *     Every successful save enqueues ONE full-profile replay, because these settings change how past events would have been sessionised and enriched. The outcome is REPORTED (`replay_queued`, `replay_error`) rather than thrown: the settings were saved either way, and a 500 would tell you the opposite of what happened. An empty body is a no-op — current settings, `replay_queued: false`.
          */
@@ -85846,7 +87455,7 @@ export interface paths {
                         };
                     };
                 };
-                /** @description `validation_error` (the body breaks a rule stated on its field), or Meta rejected the create (`reason: meta_refused`, Meta's message in `message`) */
+                /** @description `validation_error` (the body breaks a rule stated on its field), or Meta rejected the create (`reason: meta_refused`, Meta's message in `message`); on an ad set of a real-estate campaign, `special_ad_category_required` (`geo.country` needs Meta's housing declaration; nothing created) */
                 422: {
                     headers: {
                         [name: string]: unknown;
@@ -86092,7 +87701,7 @@ export interface paths {
                         };
                     };
                 };
-                /** @description `validation_error` (the body breaks a rule stated on its field), or Meta rejected the create (`reason: meta_refused`, Meta's message in `message`) */
+                /** @description `validation_error` (the body breaks a rule stated on its field), or Meta rejected the create (`reason: meta_refused`, Meta's message in `message`); on an ad set of a real-estate campaign, `special_ad_category_required` (`geo.country` needs Meta's housing declaration; nothing created) */
                 422: {
                     headers: {
                         [name: string]: unknown;
@@ -86176,7 +87785,7 @@ export interface paths {
                          */
                         kind?: "testing" | "winners";
                         /**
-                         * @description Website lane: `OUTCOME_LEADS` or `OUTCOME_TRAFFIC`. Click-to-WhatsApp lane: `OUTCOME_LEADS` or `OUTCOME_SALES` (open question #2307: whether a Leads ad with a plain WhatsApp destination can be switched on through the API, error 2490163).
+                         * @description Website lane: `OUTCOME_LEADS` or `OUTCOME_TRAFFIC`. Click-to-WhatsApp lane: `OUTCOME_LEADS` or `OUTCOME_SALES`. A WhatsApp ad set with `messaging_goal: lead` needs `OUTCOME_LEADS`; with `messaging_goal: purchase`, `OUTCOME_SALES` (#2945; a Leads-objective lead ad set and its ad were switched on under a PAUSED campaign without error 2490163 on 2026-11-27).
                          * @enum {string}
                          */
                         objective: "OUTCOME_LEADS" | "OUTCOME_TRAFFIC" | "OUTCOME_SALES";
@@ -86199,6 +87808,11 @@ export interface paths {
                          * @example 20000
                          */
                         daily_budget_minor?: number;
+                        /**
+                         * @description #2949 — `real_estate` tags the campaign for the real-estate rules: its ad sets need `geo.country`, and a country where Meta requires the housing special ad category (United States and territories, Canada, the European countries Meta lists) is `422 special_ad_category_required`. Meta still receives `special_ad_categories: []`: a Chilean advertiser targeting Chile is outside Meta's requirement. Omitted: nothing changes.
+                         * @enum {string}
+                         */
+                        vertical?: "real_estate";
                         /**
                          * @description `act_<digits>`. Only needed when the profile has more than one Meta Ads connection; otherwise the profile's connection is used. Children (ad sets, ads) always use their parent's account.
                          * @example act_1112223334445
@@ -86253,6 +87867,11 @@ export interface paths {
                                 effective_status: string | null;
                                 /** @description Meta's `updated_time` read back right after the create — the baseline the object read compares against. */
                                 updated_time: string | null;
+                                /**
+                                 * @description Present only when `vertical` was sent.
+                                 * @enum {string}
+                                 */
+                                vertical?: "real_estate";
                             };
                             meta: {
                                 /** @example uuid */
@@ -86371,7 +87990,7 @@ export interface paths {
                         };
                     };
                 };
-                /** @description `validation_error` (the body breaks a rule stated on its field), or Meta rejected the create (`reason: meta_refused`, Meta's message in `message`) */
+                /** @description `validation_error` (the body breaks a rule stated on its field), or Meta rejected the create (`reason: meta_refused`, Meta's message in `message`); on an ad set of a real-estate campaign, `special_ad_category_required` (`geo.country` needs Meta's housing declaration; nothing created) */
                 422: {
                     headers: {
                         [name: string]: unknown;
@@ -86434,7 +88053,7 @@ export interface paths {
         put?: never;
         /**
          * Create an ad set (website or click-to-WhatsApp)
-         * @description Created PAUSED — only an explicit `POST /api/v1/ad-builder/objects/{id}/activate` switches it on. Audited on `meta_action_log`. House method: broad audience (Advantage+ audience), 18–65, automatic placements, lowest cost without a cap, geo `location_types: ["home"]` only. Website: destination WEBSITE, optimizing on the pixel event. Messaging: destination WHATSAPP, `CONVERSATIONS`, `{page_id, whatsapp_phone_number}`. The ad set is read back and `location_types_honored` says whether Meta kept it to `home` (optionally with `frequently_in`, which Advantage+ audience adds).
+         * @description Created PAUSED — only an explicit `POST /api/v1/ad-builder/objects/{id}/activate` switches it on. Audited on `meta_action_log`. House method: broad audience (Advantage+ audience), 18–65, automatic placements, lowest cost without a cap, geo `location_types: ["home"]` only. Website: destination WEBSITE, optimizing on the pixel event. Messaging: destination WHATSAPP, `CONVERSATIONS`, `{page_id, whatsapp_phone_number}` — or, with `messaging_goal`, lead / purchase on the profile's WhatsApp dataset (`422 messaging_goal_not_available` when Meta will not take it; nothing is created). The ad set is read back and `location_types_honored` says whether Meta kept it to `home` (optionally with `frequently_in`, which Advantage+ audience adds).
          */
         post: {
             parameters: {
@@ -86464,10 +88083,15 @@ export interface paths {
                          */
                         daily_budget_minor: number;
                         /**
-                         * @description Website: `OFFSITE_CONVERSIONS` (default; the pixel event below), `LANDING_PAGE_VIEWS` or `LINK_CLICKS`. Messaging: always `CONVERSATIONS`.
+                         * @description Website: `OFFSITE_CONVERSIONS` (default; the pixel event below), `LANDING_PAGE_VIEWS` or `LINK_CLICKS`. Messaging: `CONVERSATIONS` unless `messaging_goal` is sent (then omit this).
                          * @enum {string}
                          */
                         optimization_goal?: "OFFSITE_CONVERSIONS" | "LANDING_PAGE_VIEWS" | "LINK_CLICKS" | "CONVERSATIONS";
+                        /**
+                         * @description Messaging lane only (#2945). Optimize the WhatsApp ad set on Meta's «leads through messaging» (`lead` → `LEAD_GENERATION`, campaign `OUTCOME_LEADS`) or «purchases through messaging» (`purchase` → `MESSAGING_PURCHASE_CONVERSION`, campaign `OUTCOME_SALES`) instead of conversations. Atribu adds the profile's WhatsApp dataset and the matching event (`LEAD` / `PURCHASE`) to `promoted_object`. WhatsApp must be the ONLY destination. Ask `GET /api/v1/ad-builder/whatsapp-goals` first; a goal Meta refuses is `422 messaging_goal_not_available` and creates nothing. One goal change = one NEW ad set: Meta freezes a published ad set's `promoted_object`, a change restarts learning, and running the old and the new side by side splits the event volume — replace, never run both.
+                         * @enum {string}
+                         */
+                        messaging_goal?: "lead" | "purchase";
                         /** @description Website: `{pixel_id, custom_event_type? | custom_event_str?}`. Messaging: `{page_id, whatsapp_phone_number}`. */
                         promoted_object: {
                             /** @description Website lane: the pixel / dataset. */
@@ -86490,7 +88114,7 @@ export interface paths {
                              */
                             whatsapp_phone_number?: string;
                         };
-                        /** @description At least one region or radius. `location_types` is NOT accepted: the ad builder always sends `["home"]` (people living there), never Meta's default home + recent. */
+                        /** @description At least one region, city or radius. `location_types` is NOT accepted: the ad builder always sends `["home"]` (people living there), never Meta's default home + recent. */
                         geo: {
                             /** @description Meta region keys (Targeting Search, type `region`). Región Metropolitana is `673`. */
                             regions?: {
@@ -86501,6 +88125,16 @@ export interface paths {
                                 longitude: number;
                                 radius_km: number;
                             }[];
+                            /** @description #2949 — Meta city keys (a Chilean comuna is a Meta `city`; find keys with `GET /api/v1/ad-builder/geo-search?type=city`). Optional `radius_km`, 17 to 80 (Meta's range). At most 250. */
+                            cities?: {
+                                key: string;
+                                radius_km?: number;
+                            }[];
+                            /**
+                             * @description #2949 — ISO-3166 alpha-2 country the regions, cities and radii are in. REQUIRED under a `vertical: real_estate` campaign (a country where Meta requires the housing declaration is `422 special_ad_category_required`); not sent to Meta.
+                             * @example CL
+                             */
+                            country?: string;
                         };
                         /**
                          * Format: uuid
@@ -86559,6 +88193,42 @@ export interface paths {
                                 location_types_stored: string[] | null;
                                 /** @description True when Meta stored `["home"]` or `["home", "frequently_in"]` (any order): people who live in the area or are regularly there. Meta stores the second set for a `["home"]` request when Advantage+ audience is on. False means Meta widened it to `recent`, `travel_in` or anything else: roll the ad set back (or fix it) before anything is switched on. */
                                 location_types_honored: boolean | null;
+                                /** @description Present only when `messaging_goal` was sent (#2945). */
+                                messaging_goal?: {
+                                    /** @enum {string} */
+                                    goal: "lead" | "purchase";
+                                    /** @description The profile's WhatsApp dataset the ad set optimizes on — pin the same id on the ad (`dataset_id`). */
+                                    dataset_id: string | null;
+                                    /** @example LEAD_GENERATION */
+                                    optimization_goal_stored: string | null;
+                                    /** @example WHATSAPP */
+                                    destination_type_stored: string | null;
+                                    /** @description Meta's `promoted_object`, read back after the create. */
+                                    promoted_object_stored: {
+                                        [key: string]: unknown;
+                                    } | null;
+                                    /** @description True when the read-back shows the goal's optimization goal, `destination_type=WHATSAPP` and every `promoted_object` key sent (Page, number, dataset, event). False: roll it back. Null: the read-back failed. */
+                                    goal_honored: boolean | null;
+                                };
+                                /**
+                                 * @description #2949 — present only under a `vertical: real_estate` campaign, with the three fields below.
+                                 * @enum {string}
+                                 */
+                                vertical?: "real_estate";
+                                /**
+                                 * @description The declared `geo.country`.
+                                 * @example CL
+                                 */
+                                geo_country?: string;
+                                /**
+                                 * @description The countries Meta attached to the locations it stored (read back); null when unreadable.
+                                 * @example [
+                                 *       "CL"
+                                 *     ]
+                                 */
+                                geo_countries_stored?: string[] | null;
+                                /** @description Every stored location is in `geo_country`. False: roll the ad set back. Null: the read-back failed. */
+                                geo_country_honored?: boolean | null;
                             };
                             meta: {
                                 /** @example uuid */
@@ -86677,7 +88347,7 @@ export interface paths {
                         };
                     };
                 };
-                /** @description `validation_error` (the body breaks a rule stated on its field), or Meta rejected the create (`reason: meta_refused`, Meta's message in `message`) */
+                /** @description `validation_error` (the body breaks a rule stated on its field), or Meta rejected the create (`reason: meta_refused`, Meta's message in `message`); on an ad set of a real-estate campaign, `special_ad_category_required` (`geo.country` needs Meta's housing declaration; nothing created) */
                 422: {
                     headers: {
                         [name: string]: unknown;
@@ -86740,7 +88410,7 @@ export interface paths {
         put?: never;
         /**
          * Create an ad creative
-         * @description Website: a link ad; with `vertical`, placement asset customization (4:5 in feeds, 9:16 in Stories and Reels) via `asset_feed_spec`. Messaging: a single-asset click-to-WhatsApp creative (`WHATSAPP_MESSAGE`), never with per-placement rules. `url_tags` carries the UTMs. Image or video.
+         * @description Website: a link ad; with `vertical`, placement asset customization (4:5 in feeds, 9:16 in Stories and Reels) via `asset_feed_spec`. Messaging: a single-asset click-to-WhatsApp creative (`WHATSAPP_MESSAGE`), never with per-placement rules; it may carry an `opening_message` (greeting plus EITHER a prefilled first message OR quick-question ice breakers). `url_tags` carries the UTMs. Image or video.
          */
         post: {
             parameters: {
@@ -86801,6 +88471,20 @@ export interface paths {
                             /** @description Required with `video_id`: an uploaded image hash. */
                             thumbnail_hash?: string;
                         };
+                        /** @description Click-to-WhatsApp only (`lane: messaging`; a website creative answers 422). Sent as the creative's `page_welcome_message`. Omitted = the creative is created exactly as before. */
+                        opening_message?: {
+                            /**
+                             * @description What the business shows when the chat opens (Meta's «greeting»). At most 300 characters (Meta: Click to Messenger ads guide, «Message text must not be more than 300 characters»).
+                             * @example ¡Hola! Bienvenido a MacPhones. Escríbenos o elige una opción.
+                             */
+                            greeting: string;
+                            /** @description The message the person sends with one tap (Meta's `autofill_message`), e.g. «Hola, quiero más información del Jeep Wrangler 2018». Send this OR `ice_breakers`, not both: Meta stores one customer action per message. At most 1000 characters (our cap: Meta states no limit). */
+                            prefilled_message?: string;
+                            /** @description Quick questions, at most 4 (WhatsApp: «You can configure up to 4 ice breakers on a business phone number»), each title at most 80 characters (Meta: «Icebreaker titles must not be more than 80 characters»). The title is also the text that arrives as the person's first message when they tap it. */
+                            ice_breakers?: {
+                                title: string;
+                            }[];
+                        };
                         /**
                          * @description `act_<digits>`. Only needed when the profile has more than one Meta Ads connection; otherwise the profile's connection is used. Children (ad sets, ads) always use their parent's account.
                          * @example act_1112223334445
@@ -86848,6 +88532,16 @@ export interface paths {
                                 /** @enum {string} */
                                 format: "image" | "video";
                                 placement_customized: boolean;
+                                /** @description Only when `opening_message` was sent: what Meta stored, read back from the creative. Null when the read-back failed. */
+                                opening_message_stored?: {
+                                    greeting: string | null;
+                                    prefilled_message: string | null;
+                                    ice_breakers: {
+                                        title: string;
+                                    }[];
+                                } | null;
+                                /** @description Only when `opening_message` was sent: the stored greeting, prefilled message and ice breakers equal what was sent (null when they could not be read). */
+                                opening_message_honored?: boolean | null;
                             };
                             meta: {
                                 /** @example uuid */
@@ -86966,7 +88660,7 @@ export interface paths {
                         };
                     };
                 };
-                /** @description `validation_error` (the body breaks a rule stated on its field), or Meta rejected the create (`reason: meta_refused`, Meta's message in `message`) */
+                /** @description `validation_error` (the body breaks a rule stated on its field), or Meta rejected the create (`reason: meta_refused`, Meta's message in `message`); on an ad set of a real-estate campaign, `special_ad_category_required` (`geo.country` needs Meta's housing declaration; nothing created) */
                 422: {
                     headers: {
                         [name: string]: unknown;
@@ -87223,7 +88917,7 @@ export interface paths {
                         };
                     };
                 };
-                /** @description `validation_error` (the body breaks a rule stated on its field), or Meta rejected the create (`reason: meta_refused`, Meta's message in `message`) */
+                /** @description `validation_error` (the body breaks a rule stated on its field), or Meta rejected the create (`reason: meta_refused`, Meta's message in `message`); on an ad set of a real-estate campaign, `special_ad_category_required` (`geo.country` needs Meta's housing declaration; nothing created) */
                 422: {
                     headers: {
                         [name: string]: unknown;
@@ -87284,7 +88978,7 @@ export interface paths {
         };
         /**
          * Read an object's live state and whether it was edited outside
-         * @description The live status / effective status / `updated_time` of a campaign, ad set, ad, creative or video this profile created here (or, with `level`, one it has synced), and `edited_since_creation`: whether Meta's `updated_time` moved since the create. Use it before any automatic change so an edit made in Ads Manager is respected.
+         * @description The live status / effective status / `updated_time` of a campaign, ad set, ad, creative or video this profile created here (or, with `level`, one it has synced), and `edited_since_creation`: whether Meta's `updated_time` moved since the create. Use it before any automatic change so an edit made in Ads Manager is respected. Campaigns, ad sets and ads also carry `delivery`: Meta's effective status, `issues_info`, an ad's review feedback and an ad set's learning stage, in Meta's own words.
          */
         get: {
             parameters: {
@@ -87325,6 +89019,80 @@ export interface paths {
                                 } | null;
                                 /** @description Meta's `updated_time` moved since the create's read-back: someone changed it outside. Meta may also bump a parent's `updated_time` when a child changes — treat `true` as "look before you touch it". Null when there is nothing to compare. */
                                 edited_since_creation: boolean | null;
+                                /** @description Campaigns, ad sets and ads only: Meta's delivery and review status. Null for a creative or a video, and when Meta no longer has the object. */
+                                delivery: {
+                                    /**
+                                     * @description Meta's `effective_status`, verbatim. Ads: ACTIVE, PAUSED, PENDING_REVIEW, PREAPPROVED, DISAPPROVED, WITH_ISSUES, IN_PROCESS, PENDING_BILLING_INFO, ADSET_PAUSED, CAMPAIGN_PAUSED, ARCHIVED, DELETED. Ad sets and campaigns report a subset. Never a closed list: an unknown value passes through.
+                                     * @example DISAPPROVED
+                                     */
+                                    effective_status: string | null;
+                                    /** @description The status the object was set to: ACTIVE, PAUSED, ARCHIVED, DELETED. */
+                                    configured_status: string | null;
+                                    /** @description Meta's `issues_info`: what prevented delivery. `[]` when Meta reports none (a healthy object). */
+                                    issues: {
+                                        /**
+                                         * @description Meta's `level`: `ad`, `ad set` or `campaign`.
+                                         * @example ad
+                                         */
+                                        level: string | null;
+                                        /** @example 1487225 */
+                                        error_code: number | null;
+                                        /** @description Meta's short title of the issue, as Meta gives it. */
+                                        error_summary: string | null;
+                                        /** @description Meta's full explanation, as Meta gives it. */
+                                        error_message: string | null;
+                                        /**
+                                         * @description `HARD_ERROR` or `SOFT_ERROR`.
+                                         * @example HARD_ERROR
+                                         */
+                                        error_type: string | null;
+                                        /** @description Meta's message id, for reporting an issue to Meta. */
+                                        mid: string | null;
+                                    }[];
+                                    /** @description Ads only (`null` at other levels, and for an ad Meta sent no feedback for): `ad_review_feedback`. */
+                                    review_feedback: {
+                                        /**
+                                         * @description Reasons for a disapproval across all platforms: reason key → Meta's description.
+                                         * @example {
+                                         *       "1487225": "This ad doesn't follow our Advertising Standards (…)."
+                                         *     }
+                                         */
+                                        global: {
+                                            [key: string]: string;
+                                        };
+                                        /** @description Reasons for a disapproval on one platform (`facebook`, `instagram`), exactly as Meta returns them. */
+                                        placement_specific: {
+                                            [key: string]: unknown;
+                                        };
+                                    } | null;
+                                    /** @description Ad sets only. `null` at other levels, and whenever Meta sends no `learning_stage_info` (measured: Meta omits it for many healthy ad sets). Absence is a normal answer, not an error. */
+                                    learning_stage: {
+                                        /**
+                                         * @description Meta's `learning_stage_info.status`: `LEARNING`, `SUCCESS` or `FAIL`.
+                                         * @example FAIL
+                                         */
+                                        status: string | null;
+                                        /**
+                                         * @description `LEARNING` → `learning`, `SUCCESS` → `success`, `FAIL` → `learning_limited` (Ads Manager's «learning limited»: the ad set is not getting enough results to exit learning, and still delivers).
+                                         * @enum {string|null}
+                                         */
+                                        state: "learning" | "success" | "learning_limited" | null;
+                                        /** @description Conversions since the last significant edit, as Meta counts them. */
+                                        conversions: number | null;
+                                        /** @description ISO time of the last significant edit that restarted learning. */
+                                        last_significant_edit_at: string | null;
+                                        /**
+                                         * @example [
+                                         *       "1d_view",
+                                         *       "28d_click"
+                                         *     ]
+                                         */
+                                        attribution_windows: string[];
+                                        dynamic_status: string | null;
+                                        dynamic_conversions_threshold: number | null;
+                                        dynamic_days_threshold: number | null;
+                                    } | null;
+                                } | null;
                                 as_of: string;
                             };
                             meta: {
@@ -87423,6 +89191,290 @@ export interface paths {
                     };
                 };
                 /** @description Rate limited */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example meta_write_permission_missing */
+                                code: string;
+                                message: string;
+                                status: number;
+                                request_id: string;
+                                /**
+                                 * @description Refines a SHARED class code: `unauthorized` + `meta_reconnect_required`; `forbidden` + `meta_permission_denied` or `applied_by_not_allowed`; `rate_limit_exceeded` + `meta_rate_limited`; `provider_error` / `invalid_request` / `validation_error` + `meta_refused` (Meta's own code is in `message`).
+                                 * @example meta_refused
+                                 */
+                                reason?: string;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ad-builder/objects": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the delivery and review status of a whole launch in one call
+         * @description Meta's delivery and review status for up to 50 campaigns, ad sets and ads this profile's ad builder created, read with ONE Graph batch (never one call per object). Each row carries `effective_status` (+ `effective_status_group`), `issues` (Meta's `issues_info`), an ad's `review_feedback` and an ad set's `learning_stage`, all in Meta's own codes and words. An id that is not an ad-builder object of this profile is a row with `readable: false, reason: not_found` (same for a foreign id). Asking for the same ids again within 15 seconds answers from memory (`cache.hit`) so a status screen cannot burst against the ad account. A Meta rate limit or a dead token answers the whole call (`429` / `401`), never a per-object row.
+         */
+        get: {
+            parameters: {
+                query: {
+                    /** @description Meta ids (digits), comma-separated, 1 to 50. */
+                    ids: string;
+                    /** @description `act_<digits>`. Only needed when the profile has more than one Meta Ads connection; otherwise the profile's connection is used. Children (ad sets, ads) always use their parent's account. */
+                    ad_account_id?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description One row per id */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: {
+                                /** @description The ad account the batch ran against; null when no id was readable (Meta was not called). */
+                                ad_account_id: string | null;
+                                requested: number;
+                                /** @description One row per requested id (duplicates collapsed), in request order. */
+                                objects: ({
+                                    object_id: string;
+                                    /** @enum {string} */
+                                    level: "campaign" | "ad_set" | "ad";
+                                    /** @enum {boolean} */
+                                    readable: true;
+                                    /** @description False when Meta no longer has it (deleted outside, or rolled back): the other fields are then null. */
+                                    exists: boolean;
+                                    name: string | null;
+                                    status: string | null;
+                                    effective_status: string | null;
+                                    /**
+                                     * @description Atribu's grouping of Meta's `effective_status` (the value itself stays in `effective_status`): ACTIVE→active, PAUSED→paused, PENDING_REVIEW/PREAPPROVED→in_review, DISAPPROVED→rejected, WITH_ISSUES→with_issues, CAMPAIGN_PAUSED/ADSET_PAUSED→paused_by_parent, IN_PROCESS→processing, PENDING_BILLING_INFO→billing, ARCHIVED/DELETED→removed, anything else→unknown.
+                                     * @enum {string|null}
+                                     */
+                                    effective_status_group: "active" | "paused" | "in_review" | "rejected" | "with_issues" | "paused_by_parent" | "processing" | "billing" | "removed" | "unknown" | null;
+                                    updated_time: string | null;
+                                    created_time: string | null;
+                                    created_by_atribu: {
+                                        action_id: string;
+                                        created_at: string;
+                                        updated_time_at_creation: string | null;
+                                    };
+                                    edited_since_creation: boolean | null;
+                                    /** @description Meta's delivery and review status (#2947). Reasons are Meta's own codes and words, never interpreted. */
+                                    delivery: {
+                                        /**
+                                         * @description Meta's `effective_status`, verbatim. Ads: ACTIVE, PAUSED, PENDING_REVIEW, PREAPPROVED, DISAPPROVED, WITH_ISSUES, IN_PROCESS, PENDING_BILLING_INFO, ADSET_PAUSED, CAMPAIGN_PAUSED, ARCHIVED, DELETED. Ad sets and campaigns report a subset. Never a closed list: an unknown value passes through.
+                                         * @example DISAPPROVED
+                                         */
+                                        effective_status: string | null;
+                                        /** @description The status the object was set to: ACTIVE, PAUSED, ARCHIVED, DELETED. */
+                                        configured_status: string | null;
+                                        /** @description Meta's `issues_info`: what prevented delivery. `[]` when Meta reports none (a healthy object). */
+                                        issues: {
+                                            /**
+                                             * @description Meta's `level`: `ad`, `ad set` or `campaign`.
+                                             * @example ad
+                                             */
+                                            level: string | null;
+                                            /** @example 1487225 */
+                                            error_code: number | null;
+                                            /** @description Meta's short title of the issue, as Meta gives it. */
+                                            error_summary: string | null;
+                                            /** @description Meta's full explanation, as Meta gives it. */
+                                            error_message: string | null;
+                                            /**
+                                             * @description `HARD_ERROR` or `SOFT_ERROR`.
+                                             * @example HARD_ERROR
+                                             */
+                                            error_type: string | null;
+                                            /** @description Meta's message id, for reporting an issue to Meta. */
+                                            mid: string | null;
+                                        }[];
+                                        /** @description Ads only (`null` at other levels, and for an ad Meta sent no feedback for): `ad_review_feedback`. */
+                                        review_feedback: {
+                                            /**
+                                             * @description Reasons for a disapproval across all platforms: reason key → Meta's description.
+                                             * @example {
+                                             *       "1487225": "This ad doesn't follow our Advertising Standards (…)."
+                                             *     }
+                                             */
+                                            global: {
+                                                [key: string]: string;
+                                            };
+                                            /** @description Reasons for a disapproval on one platform (`facebook`, `instagram`), exactly as Meta returns them. */
+                                            placement_specific: {
+                                                [key: string]: unknown;
+                                            };
+                                        } | null;
+                                        /** @description Ad sets only. `null` at other levels, and whenever Meta sends no `learning_stage_info` (measured: Meta omits it for many healthy ad sets). Absence is a normal answer, not an error. */
+                                        learning_stage: {
+                                            /**
+                                             * @description Meta's `learning_stage_info.status`: `LEARNING`, `SUCCESS` or `FAIL`.
+                                             * @example FAIL
+                                             */
+                                            status: string | null;
+                                            /**
+                                             * @description `LEARNING` → `learning`, `SUCCESS` → `success`, `FAIL` → `learning_limited` (Ads Manager's «learning limited»: the ad set is not getting enough results to exit learning, and still delivers).
+                                             * @enum {string|null}
+                                             */
+                                            state: "learning" | "success" | "learning_limited" | null;
+                                            /** @description Conversions since the last significant edit, as Meta counts them. */
+                                            conversions: number | null;
+                                            /** @description ISO time of the last significant edit that restarted learning. */
+                                            last_significant_edit_at: string | null;
+                                            /**
+                                             * @example [
+                                             *       "1d_view",
+                                             *       "28d_click"
+                                             *     ]
+                                             */
+                                            attribution_windows: string[];
+                                            dynamic_status: string | null;
+                                            dynamic_conversions_threshold: number | null;
+                                            dynamic_days_threshold: number | null;
+                                        } | null;
+                                    } | null;
+                                } | {
+                                    object_id: string;
+                                    /** @enum {boolean} */
+                                    readable: false;
+                                    /**
+                                     * @description `not_found` — not a campaign / ad set / ad this profile's ad builder created (foreign and unknown ids look the same). `meta_error` — Meta refused this one object; its words are in `meta_error`.
+                                     * @enum {string}
+                                     */
+                                    reason: "not_found" | "meta_error";
+                                    meta_error: {
+                                        code: number | null;
+                                        subcode: number | null;
+                                        message: string;
+                                    } | null;
+                                })[];
+                                /** @description `hit: true` — the same ids were read less than 15 s ago and Meta was not called again (age in seconds). */
+                                cache: {
+                                    hit: boolean;
+                                    age_seconds: number;
+                                };
+                                as_of: string;
+                            };
+                            meta: {
+                                /** @example uuid */
+                                profile_id: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Unauthorized, or the Meta token is dead (`reason: meta_reconnect_required`) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example meta_write_permission_missing */
+                                code: string;
+                                message: string;
+                                status: number;
+                                request_id: string;
+                                /**
+                                 * @description Refines a SHARED class code: `unauthorized` + `meta_reconnect_required`; `forbidden` + `meta_permission_denied` or `applied_by_not_allowed`; `rate_limit_exceeded` + `meta_rate_limited`; `provider_error` / `invalid_request` / `validation_error` + `meta_refused` (Meta's own code is in `message`).
+                                 * @example meta_refused
+                                 */
+                                reason?: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Missing `campaigns:read` */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example meta_write_permission_missing */
+                                code: string;
+                                message: string;
+                                status: number;
+                                request_id: string;
+                                /**
+                                 * @description Refines a SHARED class code: `unauthorized` + `meta_reconnect_required`; `forbidden` + `meta_permission_denied` or `applied_by_not_allowed`; `rate_limit_exceeded` + `meta_rate_limited`; `provider_error` / `invalid_request` / `validation_error` + `meta_refused` (Meta's own code is in `message`).
+                                 * @example meta_refused
+                                 */
+                                reason?: string;
+                            };
+                        };
+                    };
+                };
+                /** @description No usable Meta Ads connection (`meta_connection_required`) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example meta_write_permission_missing */
+                                code: string;
+                                message: string;
+                                status: number;
+                                request_id: string;
+                                /**
+                                 * @description Refines a SHARED class code: `unauthorized` + `meta_reconnect_required`; `forbidden` + `meta_permission_denied` or `applied_by_not_allowed`; `rate_limit_exceeded` + `meta_rate_limited`; `provider_error` / `invalid_request` / `validation_error` + `meta_refused` (Meta's own code is in `message`).
+                                 * @example meta_refused
+                                 */
+                                reason?: string;
+                            };
+                        };
+                    };
+                };
+                /** @description `ids` missing, malformed, or more than 50 */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example meta_write_permission_missing */
+                                code: string;
+                                message: string;
+                                status: number;
+                                request_id: string;
+                                /**
+                                 * @description Refines a SHARED class code: `unauthorized` + `meta_reconnect_required`; `forbidden` + `meta_permission_denied` or `applied_by_not_allowed`; `rate_limit_exceeded` + `meta_rate_limited`; `provider_error` / `invalid_request` / `validation_error` + `meta_refused` (Meta's own code is in `message`).
+                                 * @example meta_refused
+                                 */
+                                reason?: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Rate limited (Atribu's, or Meta's: `reason: meta_rate_limited`, with `Retry-After`) */
                 429: {
                     headers: {
                         [name: string]: unknown;
@@ -87649,7 +89701,7 @@ export interface paths {
                         };
                     };
                 };
-                /** @description `validation_error` (the body breaks a rule stated on its field), or Meta rejected the create (`reason: meta_refused`, Meta's message in `message`) */
+                /** @description `validation_error` (the body breaks a rule stated on its field), or Meta rejected the create (`reason: meta_refused`, Meta's message in `message`); on an ad set of a real-estate campaign, `special_ad_category_required` (`geo.country` needs Meta's housing declaration; nothing created) */
                 422: {
                     headers: {
                         [name: string]: unknown;
@@ -87865,7 +89917,7 @@ export interface paths {
                         };
                     };
                 };
-                /** @description `validation_error` (the body breaks a rule stated on its field), or Meta rejected the create (`reason: meta_refused`, Meta's message in `message`) */
+                /** @description `validation_error` (the body breaks a rule stated on its field), or Meta rejected the create (`reason: meta_refused`, Meta's message in `message`); on an ad set of a real-estate campaign, `special_ad_category_required` (`geo.country` needs Meta's housing declaration; nothing created) */
                 422: {
                     headers: {
                         [name: string]: unknown;
@@ -87911,6 +89963,397 @@ export interface paths {
                 };
             };
         };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ad-builder/whatsapp-goals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Probe which WhatsApp optimization goals Meta accepts for a Page
+         * @description Runs Meta's own validation (`validate_only` ad-set creates — nothing is created) for a click-to-WhatsApp ad set on this Page + number optimizing on `conversations`, `lead` and `purchase`, each under the objective it needs, and reads the Page's Lead Ads terms flag. Answers are cached per profile + Page for 24 h; `refresh=true` re-probes only when the last batch is at least 1 h old, and a new question inside that hour is `429` with `reason: goal_probe_floor` (at most one batch per Page per hour, for the ad account's safety). Needs a campaign of each objective in the ad account to validate under (any ABO campaign without ad-set budget sharing; PAUSED preferred) — create the PAUSED testing campaign first; otherwise the goal is `not_probed` / `no_parent_campaign`. One goal change = one new ad set (see `messaging_goal`).
+         */
+        get: {
+            parameters: {
+                query: {
+                    /** @description The Facebook Page tied to the WhatsApp number. */
+                    page_id: string;
+                    /** @description International number; digits are kept. */
+                    whatsapp_phone_number: string;
+                    /** @description `act_<digits>`. Only needed when the profile has more than one Meta Ads connection; otherwise the profile's connection is used. Children (ad sets, ads) always use their parent's account. */
+                    ad_account_id?: string;
+                    /** @description Re-probe when the cached batch is ≥ 1 h old. */
+                    refresh?: "true" | "false";
+                    /** @description ISO-3166 alpha-2 for the validate targeting. Default `CL`. */
+                    country?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description What Meta accepts now (fresh or cached) */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: {
+                                page_id: string;
+                                /** @example 56912345678 */
+                                whatsapp_phone_number: string;
+                                ad_account_id: string;
+                                /** @description The profile's WhatsApp dataset; null when it has none. */
+                                dataset_id: string | null;
+                                lead_terms: {
+                                    /** @description Graph `leadgen_tos_accepted`; null when the token cannot read the Page. */
+                                    accepted: boolean | null;
+                                    readable: boolean;
+                                    accepted_at: string | null;
+                                    /** @description Where a Page admin accepts Meta's Lead Ads terms. */
+                                    accept_url: string;
+                                };
+                                goals: {
+                                    /** @enum {string} */
+                                    goal: "conversations" | "lead" | "purchase";
+                                    /** @enum {string} */
+                                    status: "accepted" | "refused" | "not_probed";
+                                    /** @description The campaign objective the goal was (or would be) validated under. */
+                                    objective: string;
+                                    /** @example LEAD_GENERATION */
+                                    optimization_goal: string;
+                                    campaign_id: string | null;
+                                    /** @enum {string|null} */
+                                    reason: "lead_terms_not_accepted" | "purchase_not_eligible_yet" | "no_whatsapp_dataset" | "campaign_objective_mismatch" | "no_parent_campaign" | "goal_not_available" | null;
+                                    meta_error: {
+                                        code: number | null;
+                                        subcode: number | null;
+                                        message: string;
+                                        user_title: string | null;
+                                        user_message: string | null;
+                                    } | null;
+                                }[];
+                                probed_at: string;
+                                probe_action_id: string | null;
+                                cache: {
+                                    /** @description Served from an earlier batch: Meta was not called now. */
+                                    hit: boolean;
+                                    expires_at: string;
+                                    next_probe_allowed_at: string;
+                                };
+                            };
+                            meta: {
+                                /** @example uuid */
+                                profile_id: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Unauthorized, or the Meta token is dead */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example meta_write_permission_missing */
+                                code: string;
+                                message: string;
+                                status: number;
+                                request_id: string;
+                                /**
+                                 * @description Refines a SHARED class code: `unauthorized` + `meta_reconnect_required`; `forbidden` + `meta_permission_denied` or `applied_by_not_allowed`; `rate_limit_exceeded` + `meta_rate_limited`; `provider_error` / `invalid_request` / `validation_error` + `meta_refused` (Meta's own code is in `message`).
+                                 * @example meta_refused
+                                 */
+                                reason?: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Missing `campaigns:read` */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example meta_write_permission_missing */
+                                code: string;
+                                message: string;
+                                status: number;
+                                request_id: string;
+                                /**
+                                 * @description Refines a SHARED class code: `unauthorized` + `meta_reconnect_required`; `forbidden` + `meta_permission_denied` or `applied_by_not_allowed`; `rate_limit_exceeded` + `meta_rate_limited`; `provider_error` / `invalid_request` / `validation_error` + `meta_refused` (Meta's own code is in `message`).
+                                 * @example meta_refused
+                                 */
+                                reason?: string;
+                            };
+                        };
+                    };
+                };
+                /** @description No usable Meta Ads connection (`meta_connection_required`) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example meta_write_permission_missing */
+                                code: string;
+                                message: string;
+                                status: number;
+                                request_id: string;
+                                /**
+                                 * @description Refines a SHARED class code: `unauthorized` + `meta_reconnect_required`; `forbidden` + `meta_permission_denied` or `applied_by_not_allowed`; `rate_limit_exceeded` + `meta_rate_limited`; `provider_error` / `invalid_request` / `validation_error` + `meta_refused` (Meta's own code is in `message`).
+                                 * @example meta_refused
+                                 */
+                                reason?: string;
+                            };
+                        };
+                    };
+                };
+                /** @description `validation_error` on a query parameter */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example meta_write_permission_missing */
+                                code: string;
+                                message: string;
+                                status: number;
+                                request_id: string;
+                                /**
+                                 * @description Refines a SHARED class code: `unauthorized` + `meta_reconnect_required`; `forbidden` + `meta_permission_denied` or `applied_by_not_allowed`; `rate_limit_exceeded` + `meta_rate_limited`; `provider_error` / `invalid_request` / `validation_error` + `meta_refused` (Meta's own code is in `message`).
+                                 * @example meta_refused
+                                 */
+                                reason?: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Rate limited — Atribu's, Meta's (`meta_rate_limited`), the per-Page hourly floor (`goal_probe_floor`) or a batch for this Page still running (`goal_probe_in_progress`); see `Retry-After` */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example meta_write_permission_missing */
+                                code: string;
+                                message: string;
+                                status: number;
+                                request_id: string;
+                                /**
+                                 * @description Refines a SHARED class code: `unauthorized` + `meta_reconnect_required`; `forbidden` + `meta_permission_denied` or `applied_by_not_allowed`; `rate_limit_exceeded` + `meta_rate_limited`; `provider_error` / `invalid_request` / `validation_error` + `meta_refused` (Meta's own code is in `message`).
+                                 * @example meta_refused
+                                 */
+                                reason?: string;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ad-builder/geo-search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Search Meta location keys (regions, cities) of a country
+         * @description Meta's location targeting search (`GET /search?type=adgeolocation`) with the profile's Meta token: the region or city keys matching `q` in `country`. Use it to verify a region or comuna key before sending it in an ad set's `geo.regions` / `geo.cities`. One Graph read, nothing created; results outside `country` are dropped.
+         */
+        get: {
+            parameters: {
+                query: {
+                    /** @description Text to search. */
+                    q: string;
+                    /** @description `region` or `city` (a Chilean comuna is a `city`). */
+                    type: "region" | "city";
+                    /** @description ISO-3166 alpha-2. Default `CL`. */
+                    country?: string;
+                    /** @description `act_<digits>`. Only needed when the profile has more than one Meta Ads connection; otherwise the profile's connection is used. Children (ad sets, ads) always use their parent's account. */
+                    ad_account_id?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Meta's matches */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: {
+                                q: string;
+                                /** @enum {string} */
+                                type: "region" | "city";
+                                /** @example CL */
+                                country: string;
+                                results: {
+                                    /** @example 673 */
+                                    key: string;
+                                    /** @example Santiago Metropolitan Region */
+                                    name: string;
+                                    type: string;
+                                    country_code: string | null;
+                                    country_name: string | null;
+                                    region: string | null;
+                                    region_id: string | null;
+                                }[];
+                                as_of: string;
+                            };
+                            meta: {
+                                /** @example uuid */
+                                profile_id: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Unauthorized, or the Meta token is dead (`reason: meta_reconnect_required`) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example meta_write_permission_missing */
+                                code: string;
+                                message: string;
+                                status: number;
+                                request_id: string;
+                                /**
+                                 * @description Refines a SHARED class code: `unauthorized` + `meta_reconnect_required`; `forbidden` + `meta_permission_denied` or `applied_by_not_allowed`; `rate_limit_exceeded` + `meta_rate_limited`; `provider_error` / `invalid_request` / `validation_error` + `meta_refused` (Meta's own code is in `message`).
+                                 * @example meta_refused
+                                 */
+                                reason?: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Missing `campaigns:read` */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example meta_write_permission_missing */
+                                code: string;
+                                message: string;
+                                status: number;
+                                request_id: string;
+                                /**
+                                 * @description Refines a SHARED class code: `unauthorized` + `meta_reconnect_required`; `forbidden` + `meta_permission_denied` or `applied_by_not_allowed`; `rate_limit_exceeded` + `meta_rate_limited`; `provider_error` / `invalid_request` / `validation_error` + `meta_refused` (Meta's own code is in `message`).
+                                 * @example meta_refused
+                                 */
+                                reason?: string;
+                            };
+                        };
+                    };
+                };
+                /** @description No usable Meta Ads connection (`meta_connection_required`) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example meta_write_permission_missing */
+                                code: string;
+                                message: string;
+                                status: number;
+                                request_id: string;
+                                /**
+                                 * @description Refines a SHARED class code: `unauthorized` + `meta_reconnect_required`; `forbidden` + `meta_permission_denied` or `applied_by_not_allowed`; `rate_limit_exceeded` + `meta_rate_limited`; `provider_error` / `invalid_request` / `validation_error` + `meta_refused` (Meta's own code is in `message`).
+                                 * @example meta_refused
+                                 */
+                                reason?: string;
+                            };
+                        };
+                    };
+                };
+                /** @description `validation_error` on a query parameter */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example meta_write_permission_missing */
+                                code: string;
+                                message: string;
+                                status: number;
+                                request_id: string;
+                                /**
+                                 * @description Refines a SHARED class code: `unauthorized` + `meta_reconnect_required`; `forbidden` + `meta_permission_denied` or `applied_by_not_allowed`; `rate_limit_exceeded` + `meta_rate_limited`; `provider_error` / `invalid_request` / `validation_error` + `meta_refused` (Meta's own code is in `message`).
+                                 * @example meta_refused
+                                 */
+                                reason?: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Rate limited (Atribu's, or Meta's: `reason: meta_rate_limited`) */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example meta_write_permission_missing */
+                                code: string;
+                                message: string;
+                                status: number;
+                                request_id: string;
+                                /**
+                                 * @description Refines a SHARED class code: `unauthorized` + `meta_reconnect_required`; `forbidden` + `meta_permission_denied` or `applied_by_not_allowed`; `rate_limit_exceeded` + `meta_rate_limited`; `provider_error` / `invalid_request` / `validation_error` + `meta_refused` (Meta's own code is in `message`).
+                                 * @example meta_refused
+                                 */
+                                reason?: string;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -87976,6 +90419,175 @@ export interface paths {
                                     id: string;
                                     name: string | null;
                                 }[] | null;
+                                as_of: string;
+                            };
+                            meta: {
+                                /** @example uuid */
+                                profile_id: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Unauthorized, or the Meta token is dead */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example meta_write_permission_missing */
+                                code: string;
+                                message: string;
+                                status: number;
+                                request_id: string;
+                                /**
+                                 * @description Refines a SHARED class code: `unauthorized` + `meta_reconnect_required`; `forbidden` + `meta_permission_denied` or `applied_by_not_allowed`; `rate_limit_exceeded` + `meta_rate_limited`; `provider_error` / `invalid_request` / `validation_error` + `meta_refused` (Meta's own code is in `message`).
+                                 * @example meta_refused
+                                 */
+                                reason?: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Missing `campaigns:read` */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example meta_write_permission_missing */
+                                code: string;
+                                message: string;
+                                status: number;
+                                request_id: string;
+                                /**
+                                 * @description Refines a SHARED class code: `unauthorized` + `meta_reconnect_required`; `forbidden` + `meta_permission_denied` or `applied_by_not_allowed`; `rate_limit_exceeded` + `meta_rate_limited`; `provider_error` / `invalid_request` / `validation_error` + `meta_refused` (Meta's own code is in `message`).
+                                 * @example meta_refused
+                                 */
+                                reason?: string;
+                            };
+                        };
+                    };
+                };
+                /** @description No usable Meta Ads connection (`meta_connection_required`) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example meta_write_permission_missing */
+                                code: string;
+                                message: string;
+                                status: number;
+                                request_id: string;
+                                /**
+                                 * @description Refines a SHARED class code: `unauthorized` + `meta_reconnect_required`; `forbidden` + `meta_permission_denied` or `applied_by_not_allowed`; `rate_limit_exceeded` + `meta_rate_limited`; `provider_error` / `invalid_request` / `validation_error` + `meta_refused` (Meta's own code is in `message`).
+                                 * @example meta_refused
+                                 */
+                                reason?: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Rate limited */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example meta_write_permission_missing */
+                                code: string;
+                                message: string;
+                                status: number;
+                                request_id: string;
+                                /**
+                                 * @description Refines a SHARED class code: `unauthorized` + `meta_reconnect_required`; `forbidden` + `meta_permission_denied` or `applied_by_not_allowed`; `rate_limit_exceeded` + `meta_rate_limited`; `provider_error` / `invalid_request` / `validation_error` + `meta_refused` (Meta's own code is in `message`).
+                                 * @example meta_refused
+                                 */
+                                reason?: string;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ad-account/blockers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read what stops every ad on the ad account
+         * @description The account-level conditions under which nothing delivers whatever the ads say: the account is disabled, unsettled (payment), under risk review, closing or closed, its spending limit (`spend_cap`) is reached, or today's daily limit is. `can_deliver` is false when any blocker is `blocking`. Three small Graph GETs in one batch. Meta's `account_status` and `disable_reason` come back as numbers and names.
+         */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description `act_<digits>`. Only needed when the profile has more than one Meta Ads connection; otherwise the profile's connection is used. Children (ad sets, ads) always use their parent's account. */
+                    ad_account_id?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The account's blockers */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: {
+                                ad_account_id: string;
+                                /** @description False when at least one blocker is `blocking`. */
+                                can_deliver: boolean;
+                                blockers: {
+                                    /** @enum {string} */
+                                    code: "account_disabled" | "account_unsettled" | "account_pending_risk_review" | "account_pending_settlement" | "account_in_grace_period" | "account_closed" | "account_not_active" | "spend_cap_reached" | "daily_limit_reached";
+                                    /**
+                                     * @description `blocking` — nothing delivers. `warning` — still delivering (a payment grace period), act soon.
+                                     * @enum {string}
+                                     */
+                                    severity: "blocking" | "warning";
+                                    /** @description Meta's `account_status` behind an account-status blocker; `null` for a limit blocker. */
+                                    account_status: number | null;
+                                    /** @description The limit that was reached (MINOR units) on `spend_cap_reached` / `daily_limit_reached`; `null` otherwise. */
+                                    limit_minor: number | null;
+                                    /** @description Meta's `disable_reason` name on `account_disabled` (e.g. `ADS_INTEGRITY_POLICY`). */
+                                    disable_reason: string | null;
+                                }[];
+                                account_status: number | null;
+                                /** @example ACTIVE */
+                                account_status_name: string | null;
+                                disable_reason: number | null;
+                                disable_reason_name: string | null;
+                                currency: string | null;
+                                spend_cap_minor: number | null;
+                                amount_spent_minor: number | null;
+                                daily_spending_limit_minor: number | null;
+                                spend_today_minor: number | null;
+                                /** @description Meta's `balance`: the bill amount due, MINOR units. */
+                                balance_minor: number | null;
+                                is_prepay_account: boolean | null;
                                 as_of: string;
                             };
                             meta: {
@@ -88493,7 +91105,7 @@ export interface paths {
                         };
                     };
                 };
-                /** @description `validation_error` (the body breaks a rule stated on its field), or Meta rejected the create (`reason: meta_refused`, Meta's message in `message`) */
+                /** @description `validation_error` (the body breaks a rule stated on its field), or Meta rejected the create (`reason: meta_refused`, Meta's message in `message`); on an ad set of a real-estate campaign, `special_ad_category_required` (`geo.country` needs Meta's housing declaration; nothing created) */
                 422: {
                     headers: {
                         [name: string]: unknown;
@@ -91482,6 +94094,8 @@ export interface paths {
          * @description One row per profile the caller can open in the workspace: open findings counted by severity, the most urgent one and the last run. Ordered by worst open severity, then by how many, then by the 7-day Meta spend the last run saw (compared within one currency; the amount itself is not published).
          *
          *     **Session bearers only** — an API key names one profile and answers `403`. A workspace guest sees only the profiles they are a member of.
+         *
+         *     **Grouped by Executive.** For an owner, admin or analyst, when at least one Executive (a guest marked as an account executive) manages one of the listed profiles, `meta.executive_groups` groups the rows: one group per Executive, plus one with `executive: null` for the profiles nobody manages, ordered by how many need attention (an open critical or warning finding). A profile with several Executives is in each of their groups; `data` still lists it once. Absent for a guest reader and for a workspace without Executives.
          */
         get: {
             parameters: {
@@ -91533,6 +94147,21 @@ export interface paths {
                             meta: {
                                 /** @example uuid */
                                 workspace_id: string;
+                                executive_groups?: {
+                                    /** @description The Executive, or null for the group of profiles no Executive manages. */
+                                    executive: {
+                                        /** @example uuid */
+                                        user_id: string;
+                                        /** @description The person's name when known, else their email; null when neither is on record. */
+                                        display_name: string | null;
+                                    } | null;
+                                    /** @description The group's profiles, in `data`'s order. */
+                                    profile_ids: string[];
+                                    /** @description How many profiles the group holds. */
+                                    clinics: number;
+                                    /** @description Profiles of the group with an open critical or warning finding. */
+                                    needs_attention: number;
+                                }[];
                             };
                         };
                     };
@@ -91686,6 +94315,717 @@ export interface paths {
                 };
             };
         };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspaceId}/executives": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the agency's Executives and the unassigned Profiles
+         * @description Every ACTIVE Executive with their Portfolio, every live non-demo Profile by name, and the ones no Executive holds (`unassigned_profile_ids`). Stays readable after a plan downgrade; `unavailable_reason` says why writes are refused (`plan`, `app_provisioned`) or is null.
+         *
+         *     **Session bearers only, owner or admin.** An API key is minted for exactly one profile and answers `403 insufficient_scope`; an `analyst` or `guest` session answers `403 forbidden`.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description The agency's workspace. A workspace you are not an ACTIVE member of answers 404 — the same answer a workspace that does not exist gets. */
+                    workspaceId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The roster */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: {
+                                /** @enum {string|null} */
+                                unavailable_reason: "plan" | "app_provisioned" | null;
+                                executives: {
+                                    /** Format: uuid */
+                                    user_id: string;
+                                    /** @description From Atribu's own user record. Null only when that read misses — never invented. */
+                                    email: string | null;
+                                    /** @example active */
+                                    status: string;
+                                    /** @description The Portfolio: the Profiles this person holds ACTIVE access to. */
+                                    profile_ids: string[];
+                                }[];
+                                profiles: {
+                                    /** Format: uuid */
+                                    id: string;
+                                    name: string;
+                                }[];
+                                unassigned_profile_ids: string[];
+                            };
+                            meta: {
+                                /** @example uuid */
+                                workspace_id: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Unauthorized */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example invalid_parameter */
+                                code: string;
+                                message: string;
+                                status: number;
+                                request_id: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Not a session bearer, not an owner/admin of this workspace, or (on a PUT) a workspace provisioned by a consumer app (`app_provisioned_workspace`) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example invalid_parameter */
+                                code: string;
+                                message: string;
+                                status: number;
+                                request_id: string;
+                            };
+                        };
+                    };
+                };
+                /** @description The workspace does not exist, or this caller is not an active member of it */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example invalid_parameter */
+                                code: string;
+                                message: string;
+                                status: number;
+                                request_id: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Rate limited */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example invalid_parameter */
+                                code: string;
+                                message: string;
+                                status: number;
+                                request_id: string;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        /**
+         * Add an Executive, or replace their Portfolio
+         * @description Finds or creates the person by email and makes them an ACTIVE guest marked as an Executive — no accept step. `profile_ids` is their COMPLETE Portfolio: every listed Profile is granted view-only access without customer-level data, every other Profile they held is removed. **201** when this call gave the person an active membership (one welcome email is sent then; `email_sent` says whether it went), **200** when an existing Executive's Portfolio was replaced.
+         *
+         *     **Never a downgrade.** An owner, admin or analyst answers `409 invalid_state`. So does a client guest whose existing access goes beyond this Portfolio (another Profile, a manager role, or customer-level views) — the save would strip it, so nothing changes.
+         *
+         *     **Session bearers only, owner or admin.** An API key is minted for exactly one profile and answers `403 insufficient_scope`; an `analyst` or `guest` session answers `403 forbidden`.
+         *
+         *     **Who may write.** The workspace must be on the Agency plan (`402 plan_upgrade_required` otherwise; no limit on the number of Executives) and must not have been provisioned by a consumer app (`403 app_provisioned_workspace`, the same rule as workspace invitations — the app owns that roster).
+         */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description The agency's workspace. A workspace you are not an ACTIVE member of answers 404 — the same answer a workspace that does not exist gets. */
+                    workspaceId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: email */
+                        email: string;
+                        /** @description Live (unarchived) Profiles of this workspace, each once. A Profile may be in several Portfolios. */
+                        profile_ids: string[];
+                    };
+                };
+            };
+            responses: {
+                /** @description An existing Executive's Portfolio was replaced */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: {
+                                executive: {
+                                    /** Format: uuid */
+                                    user_id: string;
+                                    /** @description From Atribu's own user record. Null only when that read misses — never invented. */
+                                    email: string | null;
+                                    /** @example active */
+                                    status: string;
+                                    /** @description The Portfolio: the Profiles this person holds ACTIVE access to. */
+                                    profile_ids: string[];
+                                };
+                                created: boolean;
+                                created_user: boolean;
+                                email_sent: boolean;
+                            };
+                            meta: {
+                                /** @example uuid */
+                                workspace_id: string;
+                            };
+                        };
+                    };
+                };
+                /** @description The person became an Executive */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: {
+                                executive: {
+                                    /** Format: uuid */
+                                    user_id: string;
+                                    /** @description From Atribu's own user record. Null only when that read misses — never invented. */
+                                    email: string | null;
+                                    /** @example active */
+                                    status: string;
+                                    /** @description The Portfolio: the Profiles this person holds ACTIVE access to. */
+                                    profile_ids: string[];
+                                };
+                                created: boolean;
+                                created_user: boolean;
+                                email_sent: boolean;
+                            };
+                            meta: {
+                                /** @example uuid */
+                                workspace_id: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Malformed body, an unknown field, or a `profile_id` listed twice */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example invalid_parameter */
+                                code: string;
+                                message: string;
+                                status: number;
+                                request_id: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Unauthorized */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example invalid_parameter */
+                                code: string;
+                                message: string;
+                                status: number;
+                                request_id: string;
+                            };
+                        };
+                    };
+                };
+                /** @description The workspace is not on the Agency plan */
+                402: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example invalid_parameter */
+                                code: string;
+                                message: string;
+                                status: number;
+                                request_id: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Not a session bearer, not an owner/admin of this workspace, or (on a PUT) a workspace provisioned by a consumer app (`app_provisioned_workspace`) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example invalid_parameter */
+                                code: string;
+                                message: string;
+                                status: number;
+                                request_id: string;
+                            };
+                        };
+                    };
+                };
+                /** @description The workspace does not exist / is not yours, or a `profile_id` is not a live Profile of it */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example invalid_parameter */
+                                code: string;
+                                message: string;
+                                status: number;
+                                request_id: string;
+                            };
+                        };
+                    };
+                };
+                /** @description `invalid_state`, with `reason` naming which: `existing_workspace_member` (the person is an owner/admin/analyst here) or `client_guest_access` (a client guest whose access this save would strip). Nothing was changed. */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example invalid_parameter */
+                                code: string;
+                                message: string;
+                                status: number;
+                                request_id: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Rate limited */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example invalid_parameter */
+                                code: string;
+                                message: string;
+                                status: number;
+                                request_id: string;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspaceId}/executives/{userId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove an Executive
+         * @description Revokes the person's access: their membership and every Profile membership go `removed` (kept for audit, never deleted) and the Executive mark is cleared. Their Profiles become unassigned unless another Executive holds them. `removed: false` when the membership was already removed. Available on every plan — revoking access is never gated.
+         *
+         *     **Session bearers only, owner or admin.** An API key is minted for exactly one profile and answers `403 insufficient_scope`; an `analyst` or `guest` session answers `403 forbidden`.
+         */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description The agency's workspace. A workspace you are not an ACTIVE member of answers 404 — the same answer a workspace that does not exist gets. */
+                    workspaceId: string;
+                    /** @description From `executives[].user_id`. */
+                    userId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Removed, or already removed — `removed` says which */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: {
+                                removed: boolean;
+                            };
+                            meta: {
+                                /** @example uuid */
+                                workspace_id: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Unauthorized */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example invalid_parameter */
+                                code: string;
+                                message: string;
+                                status: number;
+                                request_id: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Not a session bearer, not an owner/admin of this workspace, or (on a PUT) a workspace provisioned by a consumer app (`app_provisioned_workspace`) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example invalid_parameter */
+                                code: string;
+                                message: string;
+                                status: number;
+                                request_id: string;
+                            };
+                        };
+                    };
+                };
+                /** @description The workspace is not yours, or this person is not an Executive of it */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example invalid_parameter */
+                                code: string;
+                                message: string;
+                                status: number;
+                                request_id: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Rate limited */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example invalid_parameter */
+                                code: string;
+                                message: string;
+                                status: number;
+                                request_id: string;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspaceId}/portfolio": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * «Mi cartera»: the caller's clinics, ranked by what needs attention
+         * @description Every profile the caller can open in the workspace (an Executive: exactly their Portfolio), non-archived and non-demo, ranked: an open critical account-check finding first, then an open warning, then the largest real worsening of the cost per Lead against the clinic's own previous 4 same-length windows, then clinics whose figures could not be read, then the quiet ones. Each row carries its most urgent finding, spend, Leads, cost per Lead and the deeper Funnel Steps the clinic measures (null for one it does not).
+         *
+         *     Without `date_from`/`date_to` the period is the last complete Monday–Sunday week in the workspace's time zone.
+         *
+         *     **Session bearers only** — an API key names one profile and answers `403`.
+         */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description Start of the period, `YYYY-MM-DD`. Give both or neither; the period spans at most 31 days. */
+                    date_from?: string;
+                    /** @description End of the period, `YYYY-MM-DD`, inclusive. */
+                    date_to?: string;
+                };
+                header?: never;
+                path: {
+                    /** @description The workspace to read. One you are not an active member of answers 404. */
+                    workspaceId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The ranked clinics */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: {
+                                period: {
+                                    /** @example 2026-11-23 */
+                                    date_from: string;
+                                    /** @example 2026-11-29 */
+                                    date_to: string;
+                                };
+                                baseline: {
+                                    /** @example 2026-10-26 */
+                                    date_from: string;
+                                    /** @example 2026-11-22 */
+                                    date_to: string;
+                                    /** @example 4 */
+                                    windows: number;
+                                };
+                                /** @description Clinics ranked `critical`, `warning` or `cost_per_lead` — the ones listed on top. Standing-only clinics are not counted here. */
+                                attention_count: number;
+                                /** @description Clinics ranked `standing`: their only reason to be listed is a warning open 14+ days (collapsed «Siguen con avisos abiertos»). */
+                                standing_count: number;
+                                /** @description The read's time budget ran out: clinics it did not finish come back with `figures: null` (tier `unavailable` unless a finding ranks them). */
+                                deadline_reached: boolean;
+                                clinics: {
+                                    /** @example uuid */
+                                    profile_id: string;
+                                    /** @example Clínica Demo */
+                                    profile_name: string;
+                                    /** @example CLP */
+                                    currency: string | null;
+                                    /**
+                                     * @description Why the clinic is where it is: an open critical finding, an open warning that is not standing, a real cost-per-Lead worsening, figures that could not be read, ONLY standing warnings (open with the same severity for `PORTFOLIO_STANDING_WARNING_DAYS` = 14+ days, counted from `first_seen_as_of`), or nothing to flag. A critical finding is never standing.
+                                     * @enum {string}
+                                     */
+                                    tier: "critical" | "warning" | "cost_per_lead" | "unavailable" | "standing" | "quiet";
+                                    /** @description Open findings that need attention, counted. */
+                                    needs_attention: {
+                                        critical: number;
+                                        warning: number;
+                                        /** @description How many of `warning` are standing (open 14+ days). */
+                                        standing_warning: number;
+                                    };
+                                    /** @description The most urgent open finding that needs attention; null when none is open. */
+                                    top_finding: {
+                                        /** @example tracking_coverage */
+                                        check_id: string;
+                                        /** @example results_not_tied */
+                                        finding_key: string;
+                                        /**
+                                         * @description Only findings that need attention are listed; info is never.
+                                         * @enum {string}
+                                         */
+                                        severity: "critical" | "warning";
+                                        /** @example 2026-11-20 */
+                                        first_seen_as_of: string;
+                                        /** @description The check's own evidence object, as the engine wrote it. Shape varies by `check_id`. */
+                                        evidence: {
+                                            [key: string]: unknown;
+                                        };
+                                    } | null;
+                                    /** @description The period's figures; null = they could not be read (never a funnel of zeros). */
+                                    figures: {
+                                        /**
+                                         * Format: decimal
+                                         * @description Ad spend in the period, in the row's `currency`. null = no ad spend was reported.
+                                         * @example 1234.56
+                                         */
+                                        spend: string | null;
+                                        /** @description Leads (one per person) in the period; null = the clinic does not measure this step («—», never 0). */
+                                        leads: number | null;
+                                        /** @description The Leads an ad could have brought (Unknown Origin and Organic DM excluded) — the divisor of `cost_per_lead`. null = Leads not recorded. */
+                                        leads_from_ads: number | null;
+                                        /** @description spend ÷ the Leads an ad could have brought (Unknown Origin and Organic DM Leads excluded). null without either. */
+                                        cost_per_lead: number | null;
+                                        /** @description Qualified Leads in the period; null = the clinic does not measure this step («—», never 0). */
+                                        qualified: number | null;
+                                        /** @description Bookings in the period; null = the clinic does not measure this step («—», never 0). */
+                                        booked: number | null;
+                                        /** @description Attended appointments in the period; null = the clinic does not measure this step («—», never 0). */
+                                        attended: number | null;
+                                        /** @description Closed sales in the period; null = the clinic does not measure this step («—», never 0). */
+                                        closed: number | null;
+                                        /** @description null = the clinic does not record cash, or the cash read failed (see `cash_unavailable`). */
+                                        cash: {
+                                            /** @description Cash payments recorded in the period. */
+                                            cash_payments: number;
+                                            /**
+                                             * Format: decimal
+                                             * @description Their sum in the row's `currency`; null when they were recorded in more than one currency.
+                                             * @example 1234.56
+                                             */
+                                            cash_value: string | null;
+                                        } | null;
+                                        /** @description The clinic records cash but it could not be read this time. */
+                                        cash_unavailable: boolean;
+                                    } | null;
+                                    /** @description null = no comparison: no Leads or no spend in the period or in the baseline, or a read failed. Never «worse». */
+                                    cost_per_lead_change: {
+                                        /** @description Cost per Lead over the 4 previous windows, averaged. */
+                                        cost_per_lead_baseline: number;
+                                        /**
+                                         * @description Signed percent change of the period against the baseline.
+                                         * @example 34.5
+                                         */
+                                        cost_per_lead_change_pct: number;
+                                        /** @description A real worsening: at least +20 %, on at least 5 Leads in the period and 5 per baseline window on average. */
+                                        worsened: boolean;
+                                    } | null;
+                                    /** @description The period was read but its baseline was not, so the cost per Lead was never compared (never «nothing to say»). */
+                                    comparison_unavailable: boolean;
+                                }[];
+                                /** @description The written summary the caller's Monday Portfolio email carried for exactly this period: a paragraph and one line per flagged clinic, written automatically from that email's findings and checked so every figure and clinic name in it comes from them. null when none was sent for this period (the feature is off, it fell back to the plain email, the caller gets no Portfolio email, or another period was requested). Never generated on read. */
+                                summary: {
+                                    /** @example 2026-11-23 */
+                                    date_from: string;
+                                    /** @example 2026-11-29 */
+                                    date_to: string;
+                                    /**
+                                     * @description The language the summary was written in (the email's).
+                                     * @enum {string}
+                                     */
+                                    language: "es" | "en";
+                                    /** @description The Portfolio paragraph; null when only clinic lines passed the check. */
+                                    paragraph: string | null;
+                                    /** @description One short line per clinic that had one, written from that clinic's own findings and figures only. */
+                                    clinic_lines: {
+                                        /** @example uuid */
+                                        profile_id: string;
+                                        line: string;
+                                    }[];
+                                    /** @example 2026-11-30T11:32:05Z */
+                                    written_at: string;
+                                } | null;
+                            };
+                            meta: {
+                                /** @example uuid */
+                                workspace_id: string;
+                                /** @example 2026-11-23 */
+                                date_from: string;
+                                /** @example 2026-11-29 */
+                                date_to: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Only one of `date_from`/`date_to`, a malformed date, `date_from` after `date_to`, or a period longer than 31 days */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example invalid_parameter */
+                                code: string;
+                                message: string;
+                                status: number;
+                                request_id: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Missing the analytics:read scope, or the credential is an API key */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example invalid_parameter */
+                                code: string;
+                                message: string;
+                                status: number;
+                                request_id: string;
+                            };
+                        };
+                    };
+                };
+                /** @description The workspace does not exist, or this caller is not a member of it */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example invalid_parameter */
+                                code: string;
+                                message: string;
+                                status: number;
+                                request_id: string;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -91899,6 +95239,13 @@ export interface components {
                 outcome: string;
             } | null;
             /**
+             * @description `google_ads` only (stored as `destination_config.signal_rule_ids`; 422 on any other kind). Dedicates this destination's Conversion Action to the named Sync Rules: each rule listed here uploads to Google ONLY through the destination(s) listing it, and no other rule uploads here. So one profile maps several facts to several Conversion Actions, one row per action. A listed rule still needs `destinations.google_ads.enabled`. `[]` or `null` makes the destination ordinary again (it then takes every Google-enabled rule that no dedicated destination lists). Every id must be a live (not archived) rule of this profile, else 422 and nothing is written. At most 50.
+             * @example [
+             *       "3f0c2a4e-8d7b-4e61-9a55-0b8f6f2d1c11"
+             *     ]
+             */
+            google_signal_rule_ids?: string[] | null;
+            /**
              * @description TikTok pixel code — letters and digits, 8-64 characters. REQUIRED for `tiktok_events_api`. Set `destination_config.test_event_code` to route this destination's events to TikTok Events Manager's test-events tool.
              * @example CABCDEFGHIJ1234567890
              */
@@ -91929,7 +95276,7 @@ export interface components {
             source_kind: "conversion_definition" | "pipeline_stage_transition";
             /** @description The `conversion_definitions` id a `conversion_definition` rule maps. Null on a pipeline rule. */
             source_ref_id: string | null;
-            /** @description `to_stage` / `from_stage` / `external_source` on a pipeline rule; `fixed_value` + `fixed_currency` on a `fixed_value` rule. `closed_won_requires_payment` (boolean, default `true`): a `closed_won` event waits for a confirmed `payment_received` of the same customer before it ships to Meta or Google (held as `closed_won_no_payment_confirmed`); `false` ships it without one — for a sale recorded only as won. Booking filter, on a rule over a booking conversion (`appointment_booked`, `slot_selected`) or its attendance (`appointment_attended`, `appointment_no_show` — filtered on the appointment's own calendar and source; a pipeline-stage `showed` / `no_show` carries no calendar, so `calendar_ids` holds it): `calendar_ids` (string[], GHL calendar ids — or a vanity-link calendar slug — from `GET /api/v1/exports/rules/booking-calendars`) sends only bookings on those calendars, empty or absent = all; `exclude_staff_created` (boolean, default `false`) drops bookings a staff member made inside GHL (source `mobile_app`, `contactdetails_page`, `opportunity_page`, `google_calendar`). `booking_sources` (string[], the GHL appointment `source`: `booking_widget` = the calendar widget embedded on a site, `calendar_page` = GHL's hosted calendar page, `workflow`, …) sends only bookings made there, empty or absent = all; a tracker widget booking and every `slot_selected` count as `booking_widget`. A filtered booking is held as `booking_calendar_not_selected` / `booking_staff_created` / `booking_source_not_selected`; other event types of the definition are never filtered. Amount filter, on a rule over a conversion that carries an amount (revenue_type `cash` or `gross`, e.g. `payment_received`): `value_min` / `value_max` (numbers, inclusive), `value_in` (number[], only these exact amounts), `value_not_in` (number[], never these), `value_currency` (ISO 4217; a conversion in another currency does not match). Compared with the conversion's ORIGINAL amount in its original currency; a conversion with no amount never matches an active filter. A filtered payment is held as `amount_out_of_range` / `amount_currency_mismatch` / `amount_missing`. Product filter, on the same value-bearing rules: `description_patterns` (string[], ≤ 50 patterns of ≤ 200 characters) sends only payments whose product text (`raw_data.description`, or a Mercado Pago `additional_info.items[].title`) matches a pattern — case- and accent-insensitive, a substring unless the pattern carries `*` / `?`, which makes it a glob over the whole text; a payment with no product text never matches. Held as `description_not_matched`. The filters may be combined. Consented-visit requirement, on a conversion-definition rule: `require_consented_site_visit: true` sends a conversion only when the same person (its customer profile, any visitor id linked to it, or its own visitor id) has a browser-tracker event BEFORE it whose latest consent record grants ads (an explicit consent, a CMP or TCF signal — not the default of consent mode `off`); `site_hosts` (string[], e.g. `www.example.com`; a leading `www.` is ignored) limits that to visits on those hosts, absent = any host. Otherwise held as `no_consented_site_visit` and re-checked while still inside the platform window. Qualification filter, on a rule over a booking conversion or `lead_created` (a lead's contact is the GHL contact the lead row was written from, else the customer's GHL contact): `contact_field_conditions` (≤ 10 of `{ field_id, operator, values }`, all must hold; `field_id` a GHL contact custom field id from `GET /api/v1/exports/rules/booking-fields`; `operator` `in` = one of the contact's values is in `values`, `eq` = exactly the one value, `not_in` = none of them; compared trimmed and case-insensitively; an unanswered field fails `in` / `eq` and passes `not_in`) sends only bookings whose GHL contact matches. The answers Atribu holds are used first; what they cannot decide is looked up in GHL (`GET /contacts/:id`) at send time. Held as `booking_not_qualified`; a failed lookup is held as `booking_qualification_lookup_failed` and a booking with no GHL contact as `booking_qualification_no_contact`, both re-checked while still inside the platform window — never sent unqualified. Contact origin filter, on a conversion-definition rule (every event type): `contact_origin` (`{ form_ids?: string[], tags?: string[] }`, at least one entry) sends only people whose GoHighLevel contact was CREATED by a submission of one of `form_ids` (GHL form, survey or calendar ids — a calendar's booking form records its calendar id), or, for a contact no GHL form created (an app posting through the API), that carries one of `tags`; a contact a staff member created is never sent. Read from the contact's `attributionSource` and confirmed with `GET /contacts/:id` (`createdBy`) when that cannot decide — always for the tag leg. A form-created contact never reaches the tag leg, so two rules — one by form, one by tag — never select the same person. Held as `contact_origin_not_selected`; `contact_origin_lookup_failed` / `contact_origin_no_contact` are re-checked while still inside the platform window. The preview does not apply it. */
+            /** @description `to_stage` / `from_stage` / `external_source` on a pipeline rule; `fixed_value` + `fixed_currency` on a `fixed_value` rule. `closed_won_requires_payment` (boolean, default `true`): a `closed_won` event waits for a confirmed `payment_received` of the same customer before it ships to Meta or Google (held as `closed_won_no_payment_confirmed`); `false` ships it without one — for a sale recorded only as won. Booking filter, on a rule over a booking conversion (`appointment_booked`, `slot_selected`) or its attendance (`appointment_attended`, `appointment_no_show` — filtered on the appointment's own calendar and source; a pipeline-stage `showed` / `no_show` carries no calendar, so `calendar_ids` holds it): `calendar_ids` (string[], GHL calendar ids — or a vanity-link calendar slug — from `GET /api/v1/exports/rules/booking-calendars`) sends only bookings on those calendars, empty or absent = all; `exclude_staff_created` (boolean, default `false`) drops bookings a staff member made inside GHL (source `mobile_app`, `contactdetails_page`, `opportunity_page`, `google_calendar`). `booking_sources` (string[], the GHL appointment `source`: `booking_widget` = the calendar widget embedded on a site, `calendar_page` = GHL's hosted calendar page, `workflow`, …) sends only bookings made there, empty or absent = all; a tracker widget booking and every `slot_selected` count as `booking_widget`. A filtered booking is held as `booking_calendar_not_selected` / `booking_staff_created` / `booking_source_not_selected`; other event types of the definition are never filtered. Amount filter, on a rule over a conversion that carries an amount (revenue_type `cash` or `gross`, e.g. `payment_received`): `value_min` / `value_max` (numbers, inclusive), `value_in` (number[], only these exact amounts), `value_not_in` (number[], never these), `value_currency` (ISO 4217; a conversion in another currency does not match). Compared with the conversion's ORIGINAL amount in its original currency; a conversion with no amount never matches an active filter. A filtered payment is held as `amount_out_of_range` / `amount_currency_mismatch` / `amount_missing`. Product filter, on the same value-bearing rules: `description_patterns` (string[], ≤ 50 patterns of ≤ 200 characters) sends only payments whose product text (`raw_data.description`, or a Mercado Pago `additional_info.items[].title`) matches a pattern — case- and accent-insensitive, a substring unless the pattern carries `*` / `?`, which makes it a glob over the whole text; a payment with no product text never matches. Held as `description_not_matched`. The filters may be combined. Consented-visit requirement, on a conversion-definition rule: `require_consented_site_visit: true` sends a conversion only when the same person (its customer profile, any visitor id linked to it, or its own visitor id) has a browser-tracker event BEFORE it whose latest consent record grants ads (an explicit consent, a CMP or TCF signal — not the default of consent mode `off`); `site_hosts` (string[], e.g. `www.example.com`; a leading `www.` is ignored) limits that to visits on those hosts, absent = any host. Otherwise held as `no_consented_site_visit` and re-checked while still inside the platform window. Qualification filter, on a rule over a booking conversion or `lead_created` (a lead's contact is the GHL contact the lead row was written from, else the customer's GHL contact): `contact_field_conditions` (≤ 10 of `{ field_id, operator, values }`, all must hold; `field_id` a GHL contact custom field id from `GET /api/v1/exports/rules/booking-fields`; `operator` `in` = one of the contact's values is in `values`, `eq` = exactly the one value, `not_in` = none of them; compared trimmed and case-insensitively; an unanswered field fails `in` / `eq` and passes `not_in`) sends only bookings whose GHL contact matches. The answers Atribu holds are used first; what they cannot decide is looked up in GHL (`GET /contacts/:id`) at send time. Held as `booking_not_qualified`; a failed lookup is held as `booking_qualification_lookup_failed` and a booking with no GHL contact as `booking_qualification_no_contact`, both re-checked while still inside the platform window — never sent unqualified. Contact origin filter, on a conversion-definition rule (every event type): `contact_origin` (`{ form_ids?: string[], tags?: string[] }`, at least one entry) sends only people whose GoHighLevel contact was CREATED by a submission of one of `form_ids` (GHL form, survey or calendar ids — a calendar's booking form records its calendar id), or, for a contact no GHL form created (an app posting through the API), that carries one of `tags`; a contact a staff member created is never sent. Read from the contact's `attributionSource` and confirmed with `GET /contacts/:id` (`createdBy`) when that cannot decide — always for the tag leg. A form-created contact never reaches the tag leg, so two rules — one by form, one by tag — never select the same person. Held as `contact_origin_not_selected`; `contact_origin_lookup_failed` / `contact_origin_no_contact` are re-checked while still inside the platform window. The preview does not apply it. Origin exclusion, on a conversion-definition rule (every event type, every destination): `exclude_external_sources` (string[], values of the conversion's `external_source`: `fintoc`, `getnet`, `gohighlevel`, `instagram`, `manual`, `mercadopago`, `offline_sales`, `shopify`, `stripe`, `transbank_webpay`, `whatsapp`) never sends a conversion recorded by one of those sources — e.g. `["whatsapp"]` keeps click-to-WhatsApp leads out of a website Lead rule; empty or absent = every source. Held as `external_source_excluded`; the preview applies it. 422 on an unknown source or on a pipeline rule (which names its CRM with `external_source`). */
             source_config: {
                 [key: string]: unknown;
             };
@@ -91972,23 +95319,23 @@ export interface components {
              */
             new_customer_event_enabled: boolean;
             /**
-             * @description Which conversions each destination platform receives, so two platforms do not both optimise on the same sale — for every destination of the rule except Google Ads, which reads `google_ads_eligibility_mode`. `all` (default): every matching conversion goes to every destination. `attributed_to_platform`: a platform receives a conversion only when its paid touches hold the largest share of the credit under `platform_eligibility_model` (under `last_touch`: the credited touch is that platform's ad); a sale credited to Direct or organic goes to no platform. `any_touch_from_platform`: a platform receives a conversion when the customer's path holds at least one paid click from it. The decision waits for Atribu's attribution to be computed (normally minutes); if it is still not computed 24 hours after the conversion, the export is skipped with `attribution_not_computed`. Top-of-funnel conversions Atribu never attributes (product views, add-to-cart, searches) go to no platform under the two non-`all` modes and are skipped at once with `attribution_not_applicable`. Held exports are recorded as skipped with `platform_not_credited` / `platform_not_in_path`. Not available on pipeline-stage rules.
+             * @description Which conversions each destination platform receives, so two platforms do not both optimise on the same sale — for every destination of the rule except Google Ads, which reads `google_ads_eligibility_mode`. `all` (default): every matching conversion goes to every destination. `attributed_to_platform`: a platform receives a conversion only when its paid touches hold the largest share of the credit under `platform_eligibility_model` (under `last_touch`: the credited touch is that platform's ad); a sale credited to Direct or organic goes to no platform. `any_touch_from_platform`: a platform receives a conversion when the customer's path holds at least one paid click from it. `last_paid_click_in_window`: a platform receives a conversion only when it owns the customer's MOST RECENT paid click that is still inside that platform's own window, measured from the click to the conversion (Meta 7 days, Google Ads 30 days, other platforms 30 days; fixed, not settings); a later organic, direct, referral or email visit does not take it away from the ad, a click outside its platform's window does not count (the next most recent click inside its own window is considered), and a conversion never goes to two platforms — with no paid click in any window it goes to none. `platform_eligibility_model` is not read by this mode. The decision waits for Atribu's attribution to be computed (normally minutes); if it is still not computed 24 hours after the conversion, the export is skipped with `attribution_not_computed`. Top-of-funnel conversions Atribu never attributes (product views, add-to-cart, searches) go to no platform under every non-`all` mode and are skipped at once with `attribution_not_applicable`. Held exports are recorded as skipped with `platform_not_credited` (also `last_paid_click_in_window`'s reason) / `platform_not_in_path`. Not available on pipeline-stage rules.
              * @example all
              * @enum {string}
              */
-            platform_eligibility_mode: "all" | "attributed_to_platform" | "any_touch_from_platform";
+            platform_eligibility_mode: "all" | "attributed_to_platform" | "any_touch_from_platform" | "last_paid_click_in_window";
             /**
-             * @description The attribution model `platform_eligibility_mode` and `google_ads_eligibility_mode` read. Ignored when both are `all`. Default `last_touch`.
+             * @description The attribution model `platform_eligibility_mode` and `google_ads_eligibility_mode` read. Ignored by `all` and `last_paid_click_in_window`. Default `last_touch`.
              * @example last_touch
              * @enum {string}
              */
             platform_eligibility_model: "last_touch" | "first_touch" | "linear" | "time_decay" | "last_non_direct" | "atribu";
             /**
-             * @description Which conversions the rule's Google Ads destination receives — the same three modes as `platform_eligibility_mode`, judged for Google (a paid Google touch is a gclid, gbraid, wbraid or dclid click, or a Google ads source). `all` (default): every lead — Google does its own click matching, and an upload it cannot match is only a warning. `attributed_to_platform`: only conversions whose credit under `platform_eligibility_model` goes mostly to Google's paid touches. `any_touch_from_platform`: only conversions whose path holds a paid Google touch. Independent of `platform_eligibility_mode`, so the same lead may go to Meta and to Google. Not available on pipeline-stage rules.
+             * @description Which conversions the rule's Google Ads destination receives — the same modes as `platform_eligibility_mode`, judged for Google (a paid Google touch is a gclid, gbraid, wbraid or dclid click, or a Google ads source). `all` (default): every lead — Google does its own click matching, and an upload it cannot match is only a warning. `attributed_to_platform`: only conversions whose credit under `platform_eligibility_model` goes mostly to Google's paid touches. `any_touch_from_platform`: only conversions whose path holds a paid Google touch. `last_paid_click_in_window`: only conversions whose most recent paid click inside its platform's window (Google 30 days, Meta 7) is Google's. Independent of `platform_eligibility_mode`, so the same lead may go to Meta and to Google. Not available on pipeline-stage rules.
              * @example all
              * @enum {string}
              */
-            google_ads_eligibility_mode: "all" | "attributed_to_platform" | "any_touch_from_platform";
+            google_ads_eligibility_mode: "all" | "attributed_to_platform" | "any_touch_from_platform" | "last_paid_click_in_window";
             /**
              * @description Meta Custom Attribution passback (#2782). `off` (default): nothing. `preview`: for every sale this rule sends to Meta, Atribu records in the deliveries ledger the `AppendAttribution` events it WOULD send — one per credited Meta ad click (an ad id and an fbclid), with the click's share of the credit under the rule's model and that share of the value actually sent — as `platform_event_name: "AppendAttribution"`, `status: "skipped"`, never sent and never counted as a delivery; a sale with no qualifying click gets one row whose `passback.reason` says why. `live` is reserved and refused (`passback_mode_unavailable`). Acts only on a profile Atribu has switched Custom Attribution on for (off for every profile by default), only for a Meta sale event (Purchase, StartTrial, Subscribe) or a custom event, and only with a Custom Attribution Source registered for that event on the profile's Meta destination.
              * @example off
@@ -92041,7 +95388,7 @@ export interface components {
              * @description REQUIRED for a `conversion_definition` rule: the `conversion_definitions` id it maps.
              */
             source_ref_id?: string | null;
-            /** @description Pipeline rule: a `stage_entered` rule fires on entering `to_stage` (required); an optional `from_stage` narrows it to entering FROM that stage, which must be another stage of the same pipeline (422 otherwise). A `stage_exited` rule fires on leaving `from_stage` (required); an optional `to_stage` narrows it to leaving towards that stage. `fixed_value` + `fixed_currency` on a `fixed_value` rule. `closed_won_requires_payment` (boolean, default `true`): `false` lets this rule's `closed_won` events ship to Meta and Google without a confirmed `payment_received` of the same customer. Booking filter, on a rule over a booking conversion (`appointment_booked`, `slot_selected`) or its attendance (`appointment_attended`, `appointment_no_show` — filtered on the appointment's own calendar and source; a pipeline-stage `showed` / `no_show` carries no calendar, so `calendar_ids` holds it): `calendar_ids` (string[], GHL calendar ids — or a vanity-link calendar slug — from `GET /api/v1/exports/rules/booking-calendars`) sends only bookings on those calendars, empty or absent = all; `exclude_staff_created` (boolean, default `false`) drops bookings a staff member made inside GHL (source `mobile_app`, `contactdetails_page`, `opportunity_page`, `google_calendar`). `booking_sources` (string[], the GHL appointment `source`: `booking_widget` = the calendar widget embedded on a site, `calendar_page` = GHL's hosted calendar page, `workflow`, …) sends only bookings made there, empty or absent = all; a tracker widget booking and every `slot_selected` count as `booking_widget`. A filtered booking is held as `booking_calendar_not_selected` / `booking_staff_created` / `booking_source_not_selected`; other event types of the definition are never filtered. Amount filter, on a rule over a conversion that carries an amount (revenue_type `cash` or `gross`, e.g. `payment_received`): `value_min` / `value_max` (numbers, inclusive), `value_in` (number[], only these exact amounts), `value_not_in` (number[], never these), `value_currency` (ISO 4217; a conversion in another currency does not match). Compared with the conversion's ORIGINAL amount in its original currency; a conversion with no amount never matches an active filter. A filtered payment is held as `amount_out_of_range` / `amount_currency_mismatch` / `amount_missing`. Product filter, on the same value-bearing rules: `description_patterns` (string[], ≤ 50 patterns of ≤ 200 characters) sends only payments whose product text (`raw_data.description`, or a Mercado Pago `additional_info.items[].title`) matches a pattern — case- and accent-insensitive, a substring unless the pattern carries `*` / `?`, which makes it a glob over the whole text; a payment with no product text never matches. Held as `description_not_matched`. The filters may be combined. Consented-visit requirement, on a conversion-definition rule: `require_consented_site_visit: true` sends a conversion only when the same person (its customer profile, any visitor id linked to it, or its own visitor id) has a browser-tracker event BEFORE it whose latest consent record grants ads (an explicit consent, a CMP or TCF signal — not the default of consent mode `off`); `site_hosts` (string[], e.g. `www.example.com`; a leading `www.` is ignored) limits that to visits on those hosts, absent = any host. Otherwise held as `no_consented_site_visit` and re-checked while still inside the platform window. Qualification filter, on a rule over a booking conversion or `lead_created` (a lead's contact is the GHL contact the lead row was written from, else the customer's GHL contact): `contact_field_conditions` (≤ 10 of `{ field_id, operator, values }`, all must hold; `field_id` a GHL contact custom field id from `GET /api/v1/exports/rules/booking-fields`; `operator` `in` = one of the contact's values is in `values`, `eq` = exactly the one value, `not_in` = none of them; compared trimmed and case-insensitively; an unanswered field fails `in` / `eq` and passes `not_in`) sends only bookings whose GHL contact matches. The answers Atribu holds are used first; what they cannot decide is looked up in GHL (`GET /contacts/:id`) at send time. Held as `booking_not_qualified`; a failed lookup is held as `booking_qualification_lookup_failed` and a booking with no GHL contact as `booking_qualification_no_contact`, both re-checked while still inside the platform window — never sent unqualified. Contact origin filter, on a conversion-definition rule (every event type): `contact_origin` (`{ form_ids?: string[], tags?: string[] }`, at least one entry) sends only people whose GoHighLevel contact was CREATED by a submission of one of `form_ids` (GHL form, survey or calendar ids — a calendar's booking form records its calendar id), or, for a contact no GHL form created (an app posting through the API), that carries one of `tags`; a contact a staff member created is never sent. Read from the contact's `attributionSource` and confirmed with `GET /contacts/:id` (`createdBy`) when that cannot decide — always for the tag leg. A form-created contact never reaches the tag leg, so two rules — one by form, one by tag — never select the same person. Held as `contact_origin_not_selected`; `contact_origin_lookup_failed` / `contact_origin_no_contact` are re-checked while still inside the platform window. The preview does not apply it. A change to any filter restarts the rule's `export_from`. Refused (422) on a pipeline rule or when malformed; the amount filter also when `value_min` > `value_max` or the definition carries no amount. A PATCH replaces the whole object — resend every key you keep. */
+            /** @description Pipeline rule: a `stage_entered` rule fires on entering `to_stage` (required); an optional `from_stage` narrows it to entering FROM that stage, which must be another stage of the same pipeline (422 otherwise). A `stage_exited` rule fires on leaving `from_stage` (required); an optional `to_stage` narrows it to leaving towards that stage. `fixed_value` + `fixed_currency` on a `fixed_value` rule. `closed_won_requires_payment` (boolean, default `true`): `false` lets this rule's `closed_won` events ship to Meta and Google without a confirmed `payment_received` of the same customer. Booking filter, on a rule over a booking conversion (`appointment_booked`, `slot_selected`) or its attendance (`appointment_attended`, `appointment_no_show` — filtered on the appointment's own calendar and source; a pipeline-stage `showed` / `no_show` carries no calendar, so `calendar_ids` holds it): `calendar_ids` (string[], GHL calendar ids — or a vanity-link calendar slug — from `GET /api/v1/exports/rules/booking-calendars`) sends only bookings on those calendars, empty or absent = all; `exclude_staff_created` (boolean, default `false`) drops bookings a staff member made inside GHL (source `mobile_app`, `contactdetails_page`, `opportunity_page`, `google_calendar`). `booking_sources` (string[], the GHL appointment `source`: `booking_widget` = the calendar widget embedded on a site, `calendar_page` = GHL's hosted calendar page, `workflow`, …) sends only bookings made there, empty or absent = all; a tracker widget booking and every `slot_selected` count as `booking_widget`. A filtered booking is held as `booking_calendar_not_selected` / `booking_staff_created` / `booking_source_not_selected`; other event types of the definition are never filtered. Amount filter, on a rule over a conversion that carries an amount (revenue_type `cash` or `gross`, e.g. `payment_received`): `value_min` / `value_max` (numbers, inclusive), `value_in` (number[], only these exact amounts), `value_not_in` (number[], never these), `value_currency` (ISO 4217; a conversion in another currency does not match). Compared with the conversion's ORIGINAL amount in its original currency; a conversion with no amount never matches an active filter. A filtered payment is held as `amount_out_of_range` / `amount_currency_mismatch` / `amount_missing`. Product filter, on the same value-bearing rules: `description_patterns` (string[], ≤ 50 patterns of ≤ 200 characters) sends only payments whose product text (`raw_data.description`, or a Mercado Pago `additional_info.items[].title`) matches a pattern — case- and accent-insensitive, a substring unless the pattern carries `*` / `?`, which makes it a glob over the whole text; a payment with no product text never matches. Held as `description_not_matched`. The filters may be combined. Consented-visit requirement, on a conversion-definition rule: `require_consented_site_visit: true` sends a conversion only when the same person (its customer profile, any visitor id linked to it, or its own visitor id) has a browser-tracker event BEFORE it whose latest consent record grants ads (an explicit consent, a CMP or TCF signal — not the default of consent mode `off`); `site_hosts` (string[], e.g. `www.example.com`; a leading `www.` is ignored) limits that to visits on those hosts, absent = any host. Otherwise held as `no_consented_site_visit` and re-checked while still inside the platform window. Qualification filter, on a rule over a booking conversion or `lead_created` (a lead's contact is the GHL contact the lead row was written from, else the customer's GHL contact): `contact_field_conditions` (≤ 10 of `{ field_id, operator, values }`, all must hold; `field_id` a GHL contact custom field id from `GET /api/v1/exports/rules/booking-fields`; `operator` `in` = one of the contact's values is in `values`, `eq` = exactly the one value, `not_in` = none of them; compared trimmed and case-insensitively; an unanswered field fails `in` / `eq` and passes `not_in`) sends only bookings whose GHL contact matches. The answers Atribu holds are used first; what they cannot decide is looked up in GHL (`GET /contacts/:id`) at send time. Held as `booking_not_qualified`; a failed lookup is held as `booking_qualification_lookup_failed` and a booking with no GHL contact as `booking_qualification_no_contact`, both re-checked while still inside the platform window — never sent unqualified. Contact origin filter, on a conversion-definition rule (every event type): `contact_origin` (`{ form_ids?: string[], tags?: string[] }`, at least one entry) sends only people whose GoHighLevel contact was CREATED by a submission of one of `form_ids` (GHL form, survey or calendar ids — a calendar's booking form records its calendar id), or, for a contact no GHL form created (an app posting through the API), that carries one of `tags`; a contact a staff member created is never sent. Read from the contact's `attributionSource` and confirmed with `GET /contacts/:id` (`createdBy`) when that cannot decide — always for the tag leg. A form-created contact never reaches the tag leg, so two rules — one by form, one by tag — never select the same person. Held as `contact_origin_not_selected`; `contact_origin_lookup_failed` / `contact_origin_no_contact` are re-checked while still inside the platform window. The preview does not apply it. Origin exclusion, on a conversion-definition rule (every event type, every destination): `exclude_external_sources` (string[], values of the conversion's `external_source`: `fintoc`, `getnet`, `gohighlevel`, `instagram`, `manual`, `mercadopago`, `offline_sales`, `shopify`, `stripe`, `transbank_webpay`, `whatsapp`) never sends a conversion recorded by one of those sources — e.g. `["whatsapp"]` keeps click-to-WhatsApp leads out of a website Lead rule; empty or absent = every source. Held as `external_source_excluded`; the preview applies it. 422 on an unknown source or on a pipeline rule (which names its CRM with `external_source`). A change to any filter restarts the rule's `export_from`. Refused (422) on a pipeline rule or when malformed; the amount filter also when `value_min` > `value_max` or the definition carries no amount. A PATCH replaces the whole object — resend every key you keep. */
             source_config?: {
                 [key: string]: unknown;
             };
@@ -92081,7 +95428,7 @@ export interface components {
              * @description Defaults to `all` on create. See `ExportRule.platform_eligibility_mode`.
              * @enum {string}
              */
-            platform_eligibility_mode?: "all" | "attributed_to_platform" | "any_touch_from_platform";
+            platform_eligibility_mode?: "all" | "attributed_to_platform" | "any_touch_from_platform" | "last_paid_click_in_window";
             /**
              * @description Defaults to `last_touch` on create. See `ExportRule.platform_eligibility_model`.
              * @enum {string}
@@ -92091,7 +95438,7 @@ export interface components {
              * @description Defaults to `all` on create — never inherited from the Meta switch. See `ExportRule.google_ads_eligibility_mode`.
              * @enum {string}
              */
-            google_ads_eligibility_mode?: "all" | "attributed_to_platform" | "any_touch_from_platform";
+            google_ads_eligibility_mode?: "all" | "attributed_to_platform" | "any_touch_from_platform" | "last_paid_click_in_window";
             /**
              * @description Defaults to `off` on create. `preview` is refused with `custom_attribution_not_enabled` (409) unless Atribu switched Custom Attribution on for the profile, `not_meta_destination` (422) when the rule does not send to Meta, `unsupported_original_event` (422) unless the rule's Meta event is Purchase, StartTrial, Subscribe or a custom event, and `custom_attribution_source_required` (409) without a registered Custom Attribution Source for that event; `live` is refused with `passback_mode_unavailable` (422). `off` is always accepted. Turning the profile off stops every passback without changing this value. See `ExportRule.meta_attribution_passback`.
              * @enum {string}
@@ -92132,6 +95479,83 @@ export interface components {
             slot_selections: number;
             /** @description The most recent event on this calendar (ISO). */
             last_seen_at: string;
+        };
+        ExportRuleVerdicts: {
+            rule_id: string;
+            /** @description The rule's Meta lane is in dry run now. */
+            meta_dry_run: boolean;
+            /** @example 2026-11-24 */
+            date_from: string;
+            /** @example 2026-11-30 */
+            date_to: string;
+            /** @description One entry per UTC day of the range, oldest first, zero-filled. */
+            days: {
+                /** @example 2026-11-24 */
+                day: string;
+                /** @description Every ledger row of the rule recorded in the bucket. */
+                total: number;
+                /** @description Delivered to the platform. */
+                sent: number;
+                /** @description Recorded by a Meta dry run (`skip_reason: meta_dry_run`): the payload the platform WOULD have received. */
+                would_send: number;
+                /** @description Of `would_send`, those the rule would still have sent LIVE: the rule's own earlier dry-run rows (the `cross_rule_dedup_days` window before the range included) applied as priors, which a dry run does not do. Equals `would_send` for a rule without cross-rule dedup. */
+                would_send_live: number;
+                /** @description On its way (`pending` / `processing`). */
+                in_flight: number;
+                failed: number;
+                /** @description Held with a reason (dry-run rows excluded). */
+                skipped: number;
+                /**
+                 * @description `skipped` by `skip_reason` (its base, without a `:detail` suffix), e.g. `form_lead_owned_by_lead`, `form_lead_no_person`, `cross_rule_duplicate`, `conversion_suppressed`, `historical_no_export`.
+                 * @example {
+                 *       "form_lead_owned_by_lead": 12,
+                 *       "cross_rule_duplicate": 3
+                 *     }
+                 */
+                skipped_by_reason: {
+                    [key: string]: number;
+                };
+            }[];
+            totals: components["schemas"]["ExportRuleVerdictCounts"];
+        };
+        ExportRuleVerdictCounts: {
+            /** @description Every ledger row of the rule recorded in the bucket. */
+            total: number;
+            /** @description Delivered to the platform. */
+            sent: number;
+            /** @description Recorded by a Meta dry run (`skip_reason: meta_dry_run`): the payload the platform WOULD have received. */
+            would_send: number;
+            /** @description Of `would_send`, those the rule would still have sent LIVE: the rule's own earlier dry-run rows (the `cross_rule_dedup_days` window before the range included) applied as priors, which a dry run does not do. Equals `would_send` for a rule without cross-rule dedup. */
+            would_send_live: number;
+            /** @description On its way (`pending` / `processing`). */
+            in_flight: number;
+            failed: number;
+            /** @description Held with a reason (dry-run rows excluded). */
+            skipped: number;
+            /**
+             * @description `skipped` by `skip_reason` (its base, without a `:detail` suffix), e.g. `form_lead_owned_by_lead`, `form_lead_no_person`, `cross_rule_duplicate`, `conversion_suppressed`, `historical_no_export`.
+             * @example {
+             *       "form_lead_owned_by_lead": 12,
+             *       "cross_rule_duplicate": 3
+             *     }
+             */
+            skipped_by_reason: {
+                [key: string]: number;
+            };
+        };
+        ExportFormDefinition: {
+            /** @description The profile's `form_submitted` conversion definition id (a form rule's `source_ref_id`); null when the profile has no definitions. */
+            definition_id: string | null;
+            /** @enum {string} */
+            conversion_key: "form_submitted";
+            attribution_eligible: boolean | null;
+            /** @description The live (not archived) Sync Rules on the definition. */
+            rules: {
+                id: string;
+                name: string;
+                enabled: boolean;
+                meta_dry_run: boolean;
+            }[];
         };
         BookingCalendars: {
             /** @example 90 */
@@ -92278,6 +95702,11 @@ export interface components {
                 /** @example lead_created */
                 outcome: string;
             } | null;
+            /**
+             * @description #2950 — the Sync Rules this Google destination is dedicated to (`destination_config.signal_rule_ids`): each listed rule uploads to Google only through the destination(s) listing it, and no other rule uploads here. `[]` on an ordinary Google destination (it takes every Google-enabled rule no dedicated destination lists). Always an array on a `google_ads` destination, so a caller can detect support by its presence; null on every non-Google destination. Written with `google_signal_rule_ids` on a destination write.
+             * @example []
+             */
+            google_signal_rule_ids: string[] | null;
             /**
              * @description TikTok pixel code (the Events API `event_source_id`). Null on every non-TikTok destination.
              * @example CABCDEFGHIJ1234567890
@@ -92470,7 +95899,7 @@ export interface components {
             /** @description The profile's stored choice: true ⇒ a Meta-enabled conversion rule created from now on gets `platform_eligibility_mode: attributed_to_platform` unless its create names a mode. The export pass never reads this — it reads the rules. */
             attributed_only: boolean;
             /**
-             * @description What the profile's live Meta-enabled conversion rules do TODAY, `any_touch_from_platform` rules excluded: `attributed` — every one is `attributed_to_platform`; `all` — every one is `all`; `mixed` — they disagree. With no such rule it is the stored choice.
+             * @description What the profile's live Meta-enabled conversion rules do TODAY, `any_touch_from_platform` rules excluded: `attributed` — every one is `attributed_to_platform` or `last_paid_click_in_window`; `all` — every one is `all`; `mixed` — they disagree. With no such rule it is the stored choice.
              * @enum {string}
              */
             state: "attributed" | "all" | "mixed";
@@ -92478,7 +95907,7 @@ export interface components {
             meta_rules: number;
             /** @description Live Meta conversion rules on `platform_eligibility_mode: any_touch_from_platform` — a custom criterion. The switch never moves them and they take no part in `state`. */
             custom_rules: number;
-            /** @description Of those, how many are `attributed_to_platform`. */
+            /** @description Of those, how many send Meta only attributed leads: `attributed_to_platform` or `last_paid_click_in_window`. */
             attributed_rules: number;
             /** @description Live Meta-enabled pipeline-stage rules. A stage transition has no conversion and so no attribution: these keep sending every transition. */
             stage_rules: number;
@@ -92491,7 +95920,7 @@ export interface components {
             /** @description The profile's stored choice: true ⇒ a Meta-enabled conversion rule created from now on gets `platform_eligibility_mode: attributed_to_platform` unless its create names a mode. The export pass never reads this — it reads the rules. */
             attributed_only: boolean;
             /**
-             * @description What the profile's live Meta-enabled conversion rules do TODAY, `any_touch_from_platform` rules excluded: `attributed` — every one is `attributed_to_platform`; `all` — every one is `all`; `mixed` — they disagree. With no such rule it is the stored choice.
+             * @description What the profile's live Meta-enabled conversion rules do TODAY, `any_touch_from_platform` rules excluded: `attributed` — every one is `attributed_to_platform` or `last_paid_click_in_window`; `all` — every one is `all`; `mixed` — they disagree. With no such rule it is the stored choice.
              * @enum {string}
              */
             state: "attributed" | "all" | "mixed";
@@ -92499,7 +95928,7 @@ export interface components {
             meta_rules: number;
             /** @description Live Meta conversion rules on `platform_eligibility_mode: any_touch_from_platform` — a custom criterion. The switch never moves them and they take no part in `state`. */
             custom_rules: number;
-            /** @description Of those, how many are `attributed_to_platform`. */
+            /** @description Of those, how many send Meta only attributed leads: `attributed_to_platform` or `last_paid_click_in_window`. */
             attributed_rules: number;
             /** @description Live Meta-enabled pipeline-stage rules. A stage transition has no conversion and so no attribution: these keep sending every transition. */
             stage_rules: number;
@@ -93705,6 +97134,95 @@ export interface components {
             /** @description Whether this answer came from Atribu's cache rather than a live Meta read. */
             cached: boolean;
         };
+        QualificationQuestions: {
+            /** @description Enabled rules first, then by name. */
+            rules: components["schemas"]["QualificationRule"][];
+            /** @description Each field any listed rule reads, once, in rule order. */
+            questions: components["schemas"]["QualificationQuestion"][];
+            /**
+             * @description Why GoHighLevel's field list could not be read (names, keys, types and options are then null or empty, and `values_not_in_options` empty); null when it was read or no rule needed it. `ghl_scope_missing`: the location's grant lacks `locations/customFields.readonly` and must reconnect. `ghl_multiple_connections`: the profile has more than one usable GoHighLevel location, so none is guessed.
+             * @enum {string|null}
+             */
+            labels_error: "no_ghl_connection" | "ghl_connection_read_failed" | "ghl_token_failed" | "ghl_scope_missing" | "ghl_custom_fields_failed" | "ghl_multiple_connections" | null;
+        };
+        QualificationRule: {
+            /** @example uuid */
+            rule_id: string;
+            /**
+             * @description The owner's internal rule name. Null for a linked app's key: the name is the owner's free text.
+             * @example Lead calificado
+             */
+            name: string | null;
+            /** @description A disabled rule judges no lead; it is listed so a paused rule is not mistaken for a deleted one. */
+            enabled: boolean;
+            /**
+             * @description Minutes the Meta export waits after the lead before deciding it (the rule's `send_hold_minutes`; 0 when unset — `booking_hold_minutes` does not apply to a lead). Atribu's per-lead verdict does not wait for it.
+             * @example 15
+             */
+            send_hold_minutes: number;
+            /** @description ALL must hold for the rule to qualify a lead. */
+            conditions: components["schemas"]["QualificationRuleCondition"][];
+        };
+        QualificationRuleCondition: {
+            /**
+             * @description The GoHighLevel contact custom field id.
+             * @example Fld0000000000000001A
+             */
+            field_id: string;
+            /**
+             * @description GoHighLevel's field name; null when the location's field list could not be read or no longer has the field.
+             * @example P1. ¿Cuál es tu presupuesto?
+             */
+            field_name: string | null;
+            /**
+             * @description `in`: one of the contact's answers is in `values`. `eq`: the contact has exactly the one value. `not_in`: none of the contact's answers is in `values`. Compared trimmed and case-insensitively.
+             * @enum {string}
+             */
+            operator: "in" | "eq" | "not_in";
+            /**
+             * @description The answers the rule accepts (`in`, `eq`) or refuses (`not_in`), as the agency wrote them in the rule (trimmed, de-duplicated). Inside one condition they are alternatives.
+             * @example [
+             *       "Más de 1.000.000"
+             *     ]
+             */
+            values: string[];
+            /**
+             * @description The `values` that, normalised as the matcher does (Unicode NFC, trimmed, lower case), equal none of the field's CURRENT GoHighLevel options — a rule value no form answer can match any more (the option was renamed or removed). Empty when the options are unknown or the field has none (free text).
+             * @example []
+             */
+            values_not_in_options: string[];
+        };
+        QualificationQuestion: {
+            /** @example Fld0000000000000001A */
+            field_id: string;
+            /**
+             * @description GoHighLevel's field name, which is the label a form answer carries; null when it could not be read.
+             * @example P1. ¿Cuál es tu presupuesto?
+             */
+            name: string | null;
+            /**
+             * @description GoHighLevel's merge key; null when unknown.
+             * @example contact.p1_presupuesto
+             */
+            field_key: string | null;
+            /**
+             * @description GoHighLevel's data type; null when unknown.
+             * @example SINGLE_OPTIONS
+             */
+            data_type: string | null;
+            /**
+             * @description GoHighLevel's option labels for an option-type field; empty for a free-text field or when unknown.
+             * @example [
+             *       "Menos de 500.000",
+             *       "Más de 1.000.000"
+             *     ]
+             */
+            options: string[];
+            /** @description The rules whose conditions read this field. */
+            rule_ids: string[];
+            /** @description The ENABLED rules among `rule_ids`. Empty: only disabled rules read this question, so it decides nothing today and can be ignored. */
+            enabled_rule_ids: string[];
+        };
         ClientCredentialsMeta: {
             /** @example atr_client_a1b2c3 */
             client_id: string;
@@ -93762,7 +97280,7 @@ export interface components {
                     plan: string;
                 };
                 /**
-                 * @description #1653 — present when an upstream provider refused the request and Atribu is passing its verdict through (today: email sends — `gmail` | `outlook`).
+                 * @description #1653 — present when an upstream provider refused the request and Atribu is passing its verdict through (email sends — `gmail` | `outlook`; the Meta test event — `meta`).
                  * @example outlook
                  */
                 provider?: string;
@@ -94482,16 +98000,16 @@ export interface components {
         };
         PublicReportUnsubscribe: {
             /**
-             * @description Which list the link unsubscribes from: one clinic's report schedule, the agency's weekly roll-up email (#2600), or the team's weekly account-checks email.
+             * @description Which list the link unsubscribes from: one clinic's report schedule, the agency's weekly roll-up email (#2600), the team's weekly account-checks email, or an Executive's Monday Portfolio email / daily new-finding email (#2983, #2984) — each of those two stops only itself.
              * @enum {string}
              */
-            kind: "clinic_report" | "agency_rollup" | "account_checks_weekly";
+            kind: "clinic_report" | "agency_rollup" | "account_checks_weekly" | "executive_portfolio_weekly" | "executive_portfolio_daily";
             /**
              * @description The recipient's address with the local part masked — enough to recognise, not to harvest.
              * @example c***@clinica.cl
              */
             email_masked: string;
-            /** @description The client the report is about, as it appears in the email; for `agency_rollup` and `account_checks_weekly`, the workspace name. */
+            /** @description The client the report is about, as it appears in the email; for `agency_rollup`, `account_checks_weekly` and the two `executive_portfolio_*` kinds, the workspace name. */
             profile_name: string | null;
             /** @enum {string} */
             language: "en" | "es";
@@ -94761,9 +98279,26 @@ export interface components {
             date_range_end: string | null;
             /** @description Recipients configured on the schedule now — the send reads them at send time. */
             recipient_count: number;
+            /** @description Prepared and waiting for a person to send it: held by the system because the clinic is on manual send, not held by an admin. Only these can be sent by the clinic's Executive. */
+            waiting_for_person: boolean;
+            /** @description When a person pressed send. Null for an automatic send. */
+            send_requested_at: string | null;
+            /** @description The login email of the person who pressed send. Null when nobody did. */
+            send_requested_by_email: string | null;
         };
         ReportPreviews: {
             previews: components["schemas"]["ReportPreview"][];
+        };
+        ReportPreviewToSend: {
+            preview: components["schemas"]["ReportPreview"];
+            /** @description Exactly who the send goes to: the clinic's recipients as the agency's admins set them. */
+            recipient_emails: string[];
+            can_send: boolean;
+            /**
+             * @description Why the caller cannot send it now; null when `can_send`.
+             * @enum {string|null}
+             */
+            blocked_reason: "app_provisioned_workspace" | "already_requested" | "not_waiting" | "superseded" | "no_recipients" | null;
         };
         ReportRecipientsRow: {
             profile_id: string;
@@ -94771,6 +98306,8 @@ export interface components {
             has_schedule: boolean;
             /** @description The weekly clinic report (Friday preview, Monday send) is on for this clinic. */
             weekly_report: boolean;
+            /** @description Prepared every week but never sent on its own: the clinic's Executive (or an admin) sends it. */
+            manual_send: boolean;
             recipient_emails: string[];
         };
         ReportRecipients: {
@@ -95000,6 +98537,8 @@ export interface components {
                  */
                 ads_meeting_evidence_floor: number | null;
             } | null;
+            /** @description True when the caller is an Executive of this workspace (a guest marked from the Executives screen): their view is «Mi cartera» and their Portfolio's clinics, so a client should not present this workspace's member, profile or attention counts to them, nor open it anywhere but `/{workspaceId}/portfolio`. */
+            executive: boolean;
         };
         WorkspaceSubscription: {
             /** @example pro */
@@ -97579,6 +101118,8 @@ export interface components {
                     landing_path_prefixes: string[];
                 } | null;
                 conversion_count: number;
+                /** @description The Sync Rules this dataset is dedicated to (`[]` for an ordinary dataset): only they send to it, and it takes no part in the per-service routing. */
+                signal_rule_ids?: string[];
                 /** @description Delivering ad sets of the profile's ad account whose `promoted_object` names this dataset, read live best effort. Null when unknown (the Meta read failed) — never 0 for unknown. */
                 ad_sets_optimizing: number | null;
                 /**
@@ -99630,6 +103171,14 @@ export interface components {
              * @example null
              */
             cash_window_days: number | null;
+            /**
+             * @description Which GoHighLevel calendars hold Bookings. `null` (the default) means every calendar. When set, an appointment in any OTHER calendar — and its attended / no-show records, and the website's record of booking the same slot — is not a Booking anywhere in Atribu: not in the Booking Goal Step, per-ad results, cost per booking, funnel steps, Top Performers or ad-platform sends. Use it to leave out support or onboarding calendars that existing customers book.
+             * @example [
+             *       "W7s9p2ysNqSUZd8EzIS6",
+             *       "U09t8GR2rpQvm0gQeBxG"
+             *     ]
+             */
+            booking_calendar_ids: string[] | null;
             journey_cycle: components["schemas"]["JourneyCycle"];
         };
         JourneyCycle: {
@@ -99655,15 +103204,17 @@ export interface components {
              */
             vertical: string | null;
         };
-        /** @description A PARTIAL update — an omitted key leaves that window untouched. `cash_window_days: null` clears the override; omitting it leaves the current value alone. */
+        /** @description A PARTIAL update — an omitted key leaves that setting untouched. `cash_window_days: null` clears the override and `booking_calendar_ids: null` counts every calendar; omitting either leaves the current value alone. */
         AttributionSettingsUpdate: {
             click_window_days?: number;
             view_window_hours?: number;
             first_touch_window_days?: number;
             cash_window_days?: number | null;
+            /** @description GoHighLevel calendar ids, 1–50, each a non-empty string; `null` counts every calendar again. An empty array is rejected — use `null` for every calendar. */
+            booking_calendar_ids?: string[] | null;
         };
         AttributionSettingsUpdateResult: components["schemas"]["AttributionSettings"] & {
-            /** @description Whether a full-profile attribution replay was queued. A window redefines which touches attach to which conversion retroactively, so a save that could not queue one leaves already-reported numbers computed under the OLD window until the next replay. */
+            /** @description Whether a full-profile attribution replay was queued. A window redefines which touches attach to which conversion retroactively, and a booking-calendar change which past appointments are Bookings, so a save that could not queue one leaves already-reported numbers computed under the OLD settings until the next replay. */
             replay_queued: boolean;
             /** @description Why the replay could not be queued, when replay_queued is false. */
             replay_error: string | null;
@@ -99969,6 +103520,20 @@ export interface components {
             consent_mode: "off" | "required";
             /** @description Opt-in (default off): the tracker reads the email/phone/name a scheduler (Calendly, GoHighLevel, Acuity) adds to a thank-you redirect, sends them as one identify in the request body and strips them from the URL. The snippet sets `window.ATRIBU_ENABLE_SCHEDULER_IDENTITY` only while this is on, and collect drops a scheduler identify from a profile where it is off. */
             scheduler_identity_capture_enabled: boolean;
+            /** @description Opt-in (default off): the tracker fires one `engaged_visit` per page view once the page has been visible for `engaged_visit_seconds`, and it is exported to Meta as the custom event `EngagedVisit`, to the profile's Clean Dataset only. IT TAKES EFFECT ON A PAGE ONLY AFTER THE TRACKER SNIPPET IS RE-GENERATED AND RE-INSTALLED: the snippet carries `window.ATRIBU_ENABLE_ENGAGED_VISIT` and `window.ATRIBU_ENGAGED_VISIT_SECONDS` (the hosted tracker script itself is static and does not read this setting), so a page that already carries a pasted snippet keeps its old behaviour until the new snippet is copied. Collect drops the event while this is off. Check `engaged_visit_export_ready` to know whether enabling will reach Meta. */
+            engaged_visit_enabled: boolean;
+            /**
+             * @description Seconds a page must stay VISIBLE before one `engaged_visit` fires for that page view (5 to 600, default 15). Read only while `engaged_visit_enabled` is on. Like the flag, it is baked into the tracker snippet at install time: re-install the snippet after changing it.
+             * @example 15
+             */
+            engaged_visit_seconds: number;
+            /** @description READ-ONLY. True when the profile's setup lets an `engaged_visit` reach Meta: Platform-Safe privacy mode, `platform_safe_target` = `clean`, Meta exports on, and an enabled Clean Dataset destination with a pixel. It is computed whatever `engaged_visit_enabled` is, and it does NOT evaluate the DPA, consent or the runtime kill switches. The setting can be saved while this is false (the Clean Dataset may be provisioned afterwards); until it is true nothing is sent to Meta. Events are still collected while the flag is on. */
+            engaged_visit_export_ready: boolean;
+            /**
+             * @description READ-ONLY. Why `engaged_visit_export_ready` is false, first failing check in this order, or null when it is true. `not_platform_safe`: privacy mode is not `platform_safe`. `platform_safe_target_not_clean`: the target is the existing dataset. `meta_export_disabled`: `export_meta_enabled` is off. `no_clean_dataset_destination`: no enabled Meta destination with a Clean Dataset and a pixel.
+             * @enum {string|null}
+             */
+            engaged_visit_export_blocker: "not_platform_safe" | "platform_safe_target_not_clean" | "meta_export_disabled" | "no_clean_dataset_destination" | null;
         };
         TrackingSettingsUpdateRequest: {
             session_timeout_minutes?: number;
@@ -99983,6 +103548,9 @@ export interface components {
             /** @enum {string} */
             consent_mode?: "off" | "required";
             scheduler_identity_capture_enabled?: boolean;
+            /** @description Opt-in (default off): the tracker fires one `engaged_visit` per page view once the page has been visible for `engaged_visit_seconds`, and it is exported to Meta as the custom event `EngagedVisit`, to the profile's Clean Dataset only. IT TAKES EFFECT ON A PAGE ONLY AFTER THE TRACKER SNIPPET IS RE-GENERATED AND RE-INSTALLED: the snippet carries `window.ATRIBU_ENABLE_ENGAGED_VISIT` and `window.ATRIBU_ENGAGED_VISIT_SECONDS` (the hosted tracker script itself is static and does not read this setting), so a page that already carries a pasted snippet keeps its old behaviour until the new snippet is copied. Collect drops the event while this is off. Check `engaged_visit_export_ready` to know whether enabling will reach Meta. */
+            engaged_visit_enabled?: boolean;
+            engaged_visit_seconds?: number;
         };
         TrackingSettingsWriteResult: components["schemas"]["TrackingSettings"] & {
             /** @description True when this save enqueued a full-profile attribution replay. */
@@ -105217,6 +108785,58 @@ export interface components {
             /** Format: uuid */
             mapping_id: string;
         };
+        VisitOrigin: {
+            first_session: components["schemas"]["SessionOrigin"];
+            joining_session: components["schemas"]["SessionOrigin"] & unknown;
+        };
+        /** @description The visitor's earliest session on this profile: the earliest of the sessions sharing the joining session's anonymous id or, once the visitor is linked to a customer, that customer's sessions (so a first visit on another device counts). Equal to `joining_session` for a first-time visitor; null only when the visitor's sessions cannot be read. */
+        SessionOrigin: {
+            /**
+             * @description The tracker session id.
+             * @example sess_0123456789abcdef0123456789abcdef
+             */
+            session_id: string;
+            /**
+             * @description When the session started, ISO-8601 UTC.
+             * @example 2026-12-01T14:03:11.000Z
+             */
+            started_at: string | null;
+            /**
+             * @description The classified channel. One of `Direct`, `Organic Search`, `Organic Social`, `Paid Search`, `Paid Social`, `Email`, `Referral`; treat an unknown value as other. A visit from an AI assistant or from the business's own site is `Direct` with the origin in `source`/`referrer_domain`.
+             * @example Organic Social
+             */
+            channel: string | null;
+            /**
+             * @description The traffic source (utm_source or the classifier's own), at most 200 characters.
+             * @example ig
+             */
+            source: string | null;
+            /**
+             * @description The traffic medium (utm_medium or the classifier's own). Free text from the campaign tag, at most 200 characters.
+             * @example social
+             */
+            medium: string | null;
+            /**
+             * @description Hostname of the referring site only — never a URL, path or query string.
+             * @example l.instagram.com
+             */
+            referrer_domain: string | null;
+            /**
+             * @description Platform campaign id when the session came from a paid click, else null.
+             * @example 120226707083720500
+             */
+            campaign_external_id: string | null;
+            /**
+             * @description Platform ad set id when the session came from a paid click, else null.
+             * @example 120226707083720600
+             */
+            ad_set_external_id: string | null;
+            /**
+             * @description Platform ad id when the session came from a paid click, else null.
+             * @example 120226707083720700
+             */
+            ad_external_id: string | null;
+        } | null;
         Payment: {
             /**
              * Format: uuid
@@ -105820,7 +109440,7 @@ export interface components {
              */
             provider: "gohighlevel" | "mercadopago";
             /**
-             * @description The outcome key: for GoHighLevel the stage mapping in force (`lead_created`, `appointment_booked`, `showed`, `qualified`, `closed_won`, `closed_lost`, …); for MercadoPago `payment_received`, `payment_refunded`, `payment_disputed`, ….
+             * @description The outcome key: for GoHighLevel the stage mapping in force (`lead_created`, `appointment_booked`, `showed`, `qualified`, `closed_won`, `closed_lost`, …); for MercadoPago `payment_received`, `payment_refunded`, `payment_disputed`, …. `lead_qualification` is a lead's qualification verdict under the profile's «Lead calificado» rules (see `qualification`); it is delivered only on profiles Atribu has switched on for it.
              * @example lead_created
              */
             outcome_type: string;
@@ -105860,10 +109480,11 @@ export interface components {
             /** @description `true` when the reader does not hold `customers:read` (webhook: the subscribing app's grant; replay: the calling key), so `contact` is `null` because of scope, not because no person is known. For a healthcare-family profile the replay decides it by the provisioning app's grant (the webhook's rule), since that app's key never carries `customers:read` there. For an app the profile's owner LINKED (it did not provision the profile) both surfaces decide it by the link: the person rides only when the owner let the app receive contact data. */
             contact_withheld: boolean;
             /**
-             * @description Present, and `true`, ONLY on an item of `GET /api/v1/outcomes/recorded?history=true`: an outcome recorded BEFORE your app's link to this profile existed. Never on a webhook delivery or a live replay item — absent means live. Never treat a history item as a new lead: no first contact, no automation.
+             * @description Present, and `true`, on an item of `GET /api/v1/outcomes/recorded?history=true` (an outcome recorded BEFORE your app's link to this profile existed), and on a `lead_qualification` event decided before its profile was switched on for qualification delivery (the switch-on backlog: webhook and live replay alike). Absent means live. Never treat a history item as a new lead or a new decision: no first contact, no automation, no board move.
              * @enum {boolean}
              */
             history?: true;
+            qualification?: components["schemas"]["OutcomeRecordedQualification"];
         };
         /** @description The person behind the outcome, read at delivery / read time (a redacted or erased person is `null`). Only with `customers:read`. */
         OutcomeRecordedContact: {
@@ -105877,6 +109498,28 @@ export interface components {
              */
             phone: string | null;
         } | null;
+        /** @description Present ONLY when `outcome_type` is `lead_qualification`: the lead's qualification verdict at this version. `customer_key` is the GoHighLevel contact id it is about; `outcome_event_id` the judged lead; `value` and `conversion_id` are `null`. The person's answers are never included. */
+        OutcomeRecordedQualification: {
+            /**
+             * @description `qualified`: some «Lead calificado» rule holds on the person's answers. `not_qualified`: none holds and one fails. `no_answers`: nothing decides yet (the qualifying questions are unanswered). `not_applicable` is sent only to CLEAR a verdict delivered earlier for the same `customer_key` (the rules were disabled, the contact was lost): drop the stored verdict.
+             * @enum {string}
+             */
+            state: "qualified" | "not_qualified" | "no_answers" | "not_applicable";
+            /**
+             * @description Rises with every change for the same (profile, `customer_key`). Apply a verdict only when its version is higher than the one you hold; an equal or lower version is older news (retries and the replay can repeat it).
+             * @example 3
+             */
+            version: number;
+            /** @description When Atribu took this verdict (ISO 8601). */
+            decided_at: string;
+            /**
+             * @description The first (sorted) rule that holds; `null` unless `state` is `qualified`. Opaque.
+             * @example 00000000-0000-4000-8000-0000000000f1
+             */
+            qualified_rule_id: string | null;
+            /** @description Every rule the verdict evaluated, sorted. Opaque. */
+            rule_ids: string[];
+        };
         AdPeople: {
             date_from: string;
             date_to: string;
@@ -106056,6 +109699,10 @@ export interface components {
          *           "outcome_event_id": "00000000-0000-4000-8000-000000000002",
          *           "campaign_external_id": "120200000000000001",
          *           "campaign_name": "Implantes — Leads",
+         *           "ad_set_external_id": "120200000000000101",
+         *           "ad_set_name": "Santiago 30-55",
+         *           "ad_external_id": "120200000000001001",
+         *           "ad_name": "Video testimonio",
          *           "credited_weight": 1,
          *           "credited_value": "50000",
          *           "touch_count": 3,
@@ -106122,6 +109769,20 @@ export interface components {
              * @example Implantes — Leads
              */
             campaign_name: string;
+            /**
+             * @description The ad set that wins WITHIN the winning campaign, by the same rule (highest summed credit, then direct over inherited, then latest touch, then lowest id). Null when the credited touches carry no ad set id.
+             * @example 120200000000000101
+             */
+            ad_set_external_id: string | null;
+            /** @description The ad set's current name, else the name on the touch, else its id. Null with `ad_set_external_id`. */
+            ad_set_name: string | null;
+            /**
+             * @description The ad that wins within that ad set, by the same rule. Null when the credited touches carry no ad id.
+             * @example 120200000000001001
+             */
+            ad_external_id: string | null;
+            /** @description The ad's current name, else the name on the touch, else its id. Null with `ad_external_id`. */
+            ad_name: string | null;
             /**
              * @description The winning campaign's share of the conversion, 0–1: the sum of its touchpoints' credit, exactly the `credited_weight` GET /api/v1/campaigns/{id}/conversions returns for it.
              * @example 1
@@ -106224,6 +109885,481 @@ export interface components {
             /** @description How many conversions the row folds: 1, except `customers` (one row per patient). */
             payment_count: number;
         };
+        /**
+         * @example {
+         *       "data": [
+         *         {
+         *           "date": null,
+         *           "unattributed": false,
+         *           "campaign_external_id": "120200000000000001",
+         *           "campaign_name": "Implantes — Formulario",
+         *           "ad_set_external_id": null,
+         *           "ad_set_name": null,
+         *           "ad_external_id": null,
+         *           "ad_name": null,
+         *           "people": 12,
+         *           "submissions": 13,
+         *           "booked": 3
+         *         },
+         *         {
+         *           "date": null,
+         *           "unattributed": true,
+         *           "campaign_external_id": null,
+         *           "campaign_name": null,
+         *           "ad_set_external_id": null,
+         *           "ad_set_name": null,
+         *           "ad_external_id": null,
+         *           "ad_name": null,
+         *           "people": 4,
+         *           "submissions": 4,
+         *           "booked": 0
+         *         }
+         *       ],
+         *       "meta": {
+         *         "date_from": "2026-11-01",
+         *         "date_to": "2026-11-30",
+         *         "profile_id": "00000000-0000-4000-8000-0000000000aa",
+         *         "model": "first_touch",
+         *         "model_source": "profile_default",
+         *         "timezone": "America/Santiago",
+         *         "counted_rule": "one_per_person_per_48h",
+         *         "pending_forms": 0,
+         *         "credit_complete": true,
+         *         "grain": "total",
+         *         "group_by": "campaign"
+         *       }
+         *     }
+         */
+        FormsResponse: {
+            data: components["schemas"]["FormsRow"][];
+            meta: {
+                date_from: string;
+                date_to: string;
+                profile_id: string;
+                /**
+                 * @description The model the credit is read under.
+                 * @example first_touch
+                 */
+                model: string;
+                /**
+                 * @description `request` when `?model=` named it, `profile_default` when the profile's own model answered, `cursor` (people only) when a page cursor pinned it.
+                 * @enum {string}
+                 */
+                model_source: "request" | "profile_default" | "cursor";
+                /**
+                 * @description The profile timezone the days are cut in.
+                 * @example America/Santiago
+                 */
+                timezone: string;
+                /**
+                 * @description `one_per_person_per_48h`: one counted form per person per 48 hours, whichever paths reported it (GoHighLevel, the Atribu tracker, POST /api/v1/events). The person's earliest form opens a 48-hour window; other forms inside it are stored but not counted; the first form after it counts again.
+                 * @enum {string}
+                 */
+                counted_rule: "one_per_person_per_48h";
+                /**
+                 * @description Counted forms of the window whose credit is not computed yet. A form is credited by the next recompute of its profile (normally minutes); until then it sits in the `unattributed` row.
+                 * @example 0
+                 */
+                pending_forms: number;
+                /** @description True only when `pending_forms == 0` AND Atribu's change scan is current (it has scanned the profile, was not stopped at a cap, and nothing was written after a scan older than 30 minutes). While false the credit is NOT final: do not present the attribution (in particular the unattributed row) as final. */
+                credit_complete: boolean;
+                /** @enum {string} */
+                grain: "total" | "day";
+                /** @enum {string} */
+                group_by: "none" | "campaign" | "ad_set" | "ad";
+            };
+        };
+        FormsRow: {
+            /**
+             * @description The day (`YYYY-MM-DD`, profile timezone) at `grain=day`; null at `grain=total`.
+             * @example 2026-11-20
+             */
+            date: string | null;
+            /** @description True on the row of forms no campaign gets credit for under the model (no campaign-bearing touch). Only with a `group_by`; always false at `group_by=none`. */
+            unattributed: boolean;
+            /** @example 120200000000000001 */
+            campaign_external_id: string | null;
+            campaign_name: string | null;
+            /** @description With `group_by=ad_set` or `ad`. Null on an attributed row when the credited touches carry no ad set id. */
+            ad_set_external_id: string | null;
+            ad_set_name: string | null;
+            /** @description With `group_by=ad`. */
+            ad_external_id: string | null;
+            ad_name: string | null;
+            /**
+             * @description Distinct people with a counted form. Each person sits in ONE row — its first form's day and credited group — so `people` across the rows sums to the total.
+             * @example 12
+             */
+            people: number;
+            /**
+             * @description Counted forms (see `meta.counted_rule`), each in its own credited group and day.
+             * @example 13
+             */
+            submissions: number;
+            /**
+             * @description People of this row with a booked appointment (not cancelled) at or after their first form.
+             * @example 3
+             */
+            booked: number;
+        };
+        /**
+         * @example {
+         *       "data": [
+         *         {
+         *           "external_customer_id": "contact_8812",
+         *           "first_form_at": "2026-11-20T14:03:11+00:00",
+         *           "last_form_at": "2026-11-20T14:03:11+00:00",
+         *           "submissions": 1,
+         *           "credited": {
+         *             "campaign": {
+         *               "external_id": "120200000000000001",
+         *               "name": "Implantes — Formulario"
+         *             },
+         *             "ad_set": {
+         *               "external_id": "120200000000000101",
+         *               "name": "Santiago 30-55"
+         *             },
+         *             "ad": {
+         *               "external_id": "120200000000001001",
+         *               "name": "Video testimonio"
+         *             }
+         *           }
+         *         }
+         *       ],
+         *       "pagination": {
+         *         "has_next": false
+         *       },
+         *       "meta": {
+         *         "date_from": "2026-11-01",
+         *         "date_to": "2026-11-30",
+         *         "profile_id": "00000000-0000-4000-8000-0000000000aa",
+         *         "model": "first_touch",
+         *         "model_source": "profile_default",
+         *         "timezone": "America/Santiago",
+         *         "counted_rule": "one_per_person_per_48h",
+         *         "pending_forms": 0,
+         *         "credit_complete": true
+         *       }
+         *     }
+         */
+        FormPeopleResponse: {
+            data: components["schemas"]["FormPerson"][];
+            pagination: {
+                has_next: boolean;
+                /** @description Opaque. Pass it back unchanged as `?cursor=`. Absent on the last page. */
+                cursor?: string;
+            };
+            meta: {
+                date_from: string;
+                date_to: string;
+                profile_id: string;
+                /**
+                 * @description The model the credit is read under.
+                 * @example first_touch
+                 */
+                model: string;
+                /**
+                 * @description `request` when `?model=` named it, `profile_default` when the profile's own model answered, `cursor` (people only) when a page cursor pinned it.
+                 * @enum {string}
+                 */
+                model_source: "request" | "profile_default" | "cursor";
+                /**
+                 * @description The profile timezone the days are cut in.
+                 * @example America/Santiago
+                 */
+                timezone: string;
+                /**
+                 * @description `one_per_person_per_48h`: one counted form per person per 48 hours, whichever paths reported it (GoHighLevel, the Atribu tracker, POST /api/v1/events). The person's earliest form opens a 48-hour window; other forms inside it are stored but not counted; the first form after it counts again.
+                 * @enum {string}
+                 */
+                counted_rule: "one_per_person_per_48h";
+                /**
+                 * @description Counted forms of the window whose credit is not computed yet. A form is credited by the next recompute of its profile (normally minutes); until then it sits in the `unattributed` row.
+                 * @example 0
+                 */
+                pending_forms: number;
+                /** @description True only when `pending_forms == 0` AND Atribu's change scan is current (it has scanned the profile, was not stopped at a cap, and nothing was written after a scan older than 30 minutes). While false the credit is NOT final: do not present the attribution (in particular the unattributed row) as final. */
+                credit_complete: boolean;
+            };
+        };
+        FormPerson: {
+            /**
+             * @description YOUR id for the person — the `user_traits.external_id` you sent with their events (primary first, then the oldest, as on every journey read). Null when the person never carried one. No name, email or phone is ever returned.
+             * @example contact_8812
+             */
+            external_customer_id: string | null;
+            /**
+             * @description The person's first counted form in the window.
+             * @example 2026-11-20T14:03:11+00:00
+             */
+            first_form_at: string;
+            /** @description The person's last counted form in the window. */
+            last_form_at: string;
+            /**
+             * @description Counted forms of the person in the window.
+             * @example 1
+             */
+            submissions: number;
+            /** @description The campaign, ad set and ad credited to the person's FIRST form under `model` (the rule of GET /api/v1/forms). All null when no campaign gets credit. */
+            credited: {
+                campaign: {
+                    external_id: string;
+                    name: string;
+                } | null;
+                ad_set: {
+                    external_id: string;
+                    name: string;
+                } | null;
+                ad: {
+                    external_id: string;
+                    name: string;
+                } | null;
+            };
+        };
+        VoidedBookings: {
+            date_from: string;
+            date_to: string;
+            /** @enum {string} */
+            group_by: "ad" | "ad_set" | "campaign";
+            /** @example last_touch */
+            model: string;
+            /**
+             * @description The profile's time zone. Every day boundary is in it.
+             * @example America/Santiago
+             */
+            timezone: string;
+            totals: components["schemas"]["VoidedBookingsTotals"];
+            /** @description By `voided` descending, up to `limit`. */
+            buckets: components["schemas"]["VoidedBookingsBucket"][];
+            /** @description Buckets before `limit` was applied. */
+            buckets_total: number;
+            /** @description True when `buckets` holds only the first `limit`. */
+            buckets_truncated: boolean;
+        };
+        VoidedBookingsTotals: {
+            /** @description Every voided booking in the window, credited to an ad or not. */
+            voided: number;
+            invalid: number;
+            cancelled: number;
+            /** @description Voided bookings credited to at least one ad under `model`. */
+            with_ad: number;
+            /** @description Voided bookings with no ad touch inside their attribution windows. */
+            without_ad: number;
+            /** @description Voided bookings not evaluated yet (voided before this endpoint existed and not yet re-projected). Never counted as `without_ad`. */
+            not_projected: number;
+        };
+        VoidedBookingsBucket: {
+            /**
+             * @description The ad, ad set or campaign id.
+             * @example 120210000000000001
+             */
+            key: string;
+            /** @description Name from the ad catalog; null when unknown. */
+            name: string | null;
+            /** @description The bucket's campaign (ad and ad_set grain); null at campaign grain. */
+            campaign_id: string | null;
+            /** @description The bucket's ad set (ad grain only); null otherwise. */
+            ad_set_id: string | null;
+            /** @description Voided bookings with any credit on this bucket. */
+            conversions: number;
+            /** @description Voided bookings on this bucket. Credit-weighted under `model`: a whole count under last_touch, first_touch and last_non_direct; a fractional share under linear, time_decay and atribu. */
+            voided: number;
+            /** @description Of `voided`, appointments marked invalid. Credit-weighted under `model`: a whole count under last_touch, first_touch and last_non_direct; a fractional share under linear, time_decay and atribu. */
+            invalid: number;
+            /** @description Of `voided`, appointments cancelled. Credit-weighted under `model`: a whole count under last_touch, first_touch and last_non_direct; a fractional share under linear, time_decay and atribu. */
+            cancelled: number;
+        };
+        AdBookings: {
+            date_from: string;
+            date_to: string;
+            /**
+             * @description The profile's time zone; every day boundary is in it.
+             * @example America/Santiago
+             */
+            timezone: string;
+            /** @enum {string} */
+            level: "ad" | "ad_set" | "campaign";
+            /** @example last_touch */
+            model: string;
+            /** @description True when the profile recorded at least one GoHighLevel booking in the last 90 days, whatever the range and calendar filter. */
+            has_booking_states: boolean;
+            /** @description Every calendar with bookings in the range, most bookings first, whatever `calendar_ids` counted. A calendar outside the profile's `booking_calendar_ids` holds no Bookings and is never listed. */
+            calendars: components["schemas"]["AdBookingCalendar"][];
+            /**
+             * @description The calendars counted when `calendar_ids` is omitted: the ones the profile's live booking Sync Rules name (its sales calendars). Null = every calendar the profile counts: it sets `booking_calendar_ids`, or no rule names a calendar.
+             * @example [
+             *       "U09t8GR2rpQvm0gQeBxG",
+             *       "W7s9p2ysNqSUZd8EzIS6"
+             *     ]
+             */
+            default_calendar_ids: string[] | null;
+            /**
+             * @description The calendars this answer counts. Null = every calendar the profile counts. An empty array = none: every calendar in `calendar_ids` is outside the profile's `booking_calendar_ids`.
+             * @example [
+             *       "U09t8GR2rpQvm0gQeBxG",
+             *       "W7s9p2ysNqSUZd8EzIS6"
+             *     ]
+             */
+            applied_calendar_ids: string[] | null;
+            /** @description Entities with bookings > 0, most bookings first, up to `limit`. */
+            rows: components["schemas"]["BookingRow"][];
+            /** @description Entities with bookings > 0 before `limit` was applied; more than `rows.length` when rows were cut. */
+            rows_total: number;
+            no_ad: components["schemas"]["BookingBucket"];
+            totals: components["schemas"]["BookingBucket"] & unknown;
+            /** @description Voided bookings not evaluated yet by the attribution projector (voided before this data was kept). In no row, not in `no_ad` and not in `totals`. */
+            not_projected: number;
+        };
+        AdBookingCalendar: {
+            /**
+             * @description GoHighLevel calendar id.
+             * @example W7s9p2ysNqSUZd8EzIS6
+             */
+            id: string;
+            /** @description The calendar's name when GoHighLevel's calendar list has been read for it; else null. */
+            name: string | null;
+            /** @description Bookings on it in the range (ignores `calendar_ids`). */
+            bookings: number;
+            /** @description In the default set: one of the profile's booking Sync Rules names it in `source_config.calendar_ids`. Always false when the profile sets `booking_calendar_ids` (the default is then every listed calendar). */
+            is_default: boolean;
+        };
+        BookingRow: {
+            /**
+             * @description The ad, ad set or campaign id.
+             * @example 120210000000000001
+             */
+            key: string;
+            /** @description Name from the ad catalog; null when unknown. */
+            name: string | null;
+            campaign_id: string | null;
+            campaign_name: string | null;
+            /** @description Null at campaign level. */
+            ad_set_id: string | null;
+            ad_set_name: string | null;
+            /** @description Bookings. Credit-weighted under `model`: whole numbers under last_touch, first_touch and last_non_direct; fractional under linear, time_decay and atribu. */
+            bookings: number;
+            /** @description Distinct customers among them; a booking with no customer is its own person. */
+            people: number;
+            /** @description Bookings whose person booked a further call after attending one (the closing call). Credit-weighted under `model`: whole numbers under last_touch, first_touch and last_non_direct; fractional under linear, time_decay and atribu. */
+            second_calls: number;
+            states: components["schemas"]["BookingStateCounts"];
+            /** @description One entry per Meta event of the profile's enabled booking rules (empty without such rules). Each entry sums to `bookings`. */
+            sends: components["schemas"]["BookingSends"][];
+            /**
+             * Format: decimal
+             * @description The entity's ad spend over the range in the profile's reporting currency (the source the /ads list uses). Null when the entity has no spend rows.
+             * @example 1234.56
+             */
+            spend: string | null;
+            /**
+             * @description The reporting currency of `spend` and the costs; null exactly when `spend` is.
+             * @example CLP
+             */
+            currency: string | null;
+            /**
+             * @description spend ÷ bookings, in `currency`; null without spend or bookings.
+             * @example 25000
+             */
+            cost_per_booking: number | null;
+            /**
+             * @description spend ÷ states.attended, in `currency`; null without spend or attended bookings.
+             * @example 60000
+             */
+            cost_per_attended: number | null;
+        };
+        /** @description Each booking in exactly one state, its current one; sums to `bookings`. */
+        BookingStateCounts: {
+            /** @description Meeting still in the future, no result yet. Credit-weighted under `model`: whole numbers under last_touch, first_touch and last_non_direct; fractional under linear, time_decay and atribu. */
+            pending: number;
+            /** @description Meeting time passed and nobody recorded a result. Credit-weighted under `model`: whole numbers under last_touch, first_touch and last_non_direct; fractional under linear, time_decay and atribu. */
+            unmarked: number;
+            /** @description Marked showed in GoHighLevel. Credit-weighted under `model`: whole numbers under last_touch, first_touch and last_non_direct; fractional under linear, time_decay and atribu. */
+            attended: number;
+            /** @description Marked no-show in GoHighLevel. Credit-weighted under `model`: whole numbers under last_touch, first_touch and last_non_direct; fractional under linear, time_decay and atribu. */
+            no_show: number;
+            /** @description Marked invalid in GoHighLevel (a Voided Booking). Credit-weighted under `model`: whole numbers under last_touch, first_touch and last_non_direct; fractional under linear, time_decay and atribu. */
+            invalid: number;
+            /** @description Cancelled in GoHighLevel (a Voided Booking). Credit-weighted under `model`: whole numbers under last_touch, first_touch and last_non_direct; fractional under linear, time_decay and atribu. */
+            cancelled: number;
+        };
+        BookingSends: {
+            /**
+             * @description A Meta event the profile's booking rules send.
+             * @example Schedule
+             */
+            event_name: string;
+            /** @description Sent to Meta (by this booking or by its canonical sibling). Credit-weighted under `model`: whole numbers under last_touch, first_touch and last_non_direct; fractional under linear, time_decay and atribu. */
+            sent: number;
+            /** @description No delivery recorded yet and still inside the rule's send hold. Credit-weighted under `model`: whole numbers under last_touch, first_touch and last_non_direct; fractional under linear, time_decay and atribu. */
+            waiting: number;
+            /** @description Voided (invalid / cancelled) before it was sent, so it never was. Credit-weighted under `model`: whole numbers under last_touch, first_touch and last_non_direct; fractional under linear, time_decay and atribu. */
+            voided_before_send: number;
+            /** @description Not sent: skipped by a rule, filtered, or past its hold with no delivery. Credit-weighted under `model`: whole numbers under last_touch, first_touch and last_non_direct; fractional under linear, time_decay and atribu. */
+            not_sent: number;
+        };
+        /** @description Credit that landed on no entity at `level` (no ad touch in the windows, or a touch without that id). */
+        BookingBucket: {
+            /** @description Bookings. Credit-weighted under `model`: whole numbers under last_touch, first_touch and last_non_direct; fractional under linear, time_decay and atribu. */
+            bookings: number;
+            /** @description Distinct customers among them; a booking with no customer is its own person. */
+            people: number;
+            /** @description Bookings whose person booked a further call after attending one (the closing call). Credit-weighted under `model`: whole numbers under last_touch, first_touch and last_non_direct; fractional under linear, time_decay and atribu. */
+            second_calls: number;
+            states: components["schemas"]["BookingStateCounts"];
+            /** @description One entry per Meta event of the profile's enabled booking rules (empty without such rules). Each entry sums to `bookings`. */
+            sends: components["schemas"]["BookingSends"][];
+        };
+        AdBookingList: {
+            /** @description Bookings in the bucket (and `state`) before `limit`. */
+            total: number;
+            /** @description Newest booking first. */
+            items: components["schemas"]["BookingListItem"][];
+            /** @description The calendars this answer counts, resolved exactly as the summary resolves them. Null = every calendar. */
+            applied_calendar_ids: string[] | null;
+        };
+        BookingListItem: {
+            /** @description The outcome event id of the booking's first call. */
+            booking_id: string;
+            customer_profile_id: string | null;
+            /** @description The customer's name, else email, else phone. Null when unknown or erased. */
+            customer_label: string | null;
+            /** @description When the booking was made (ISO 8601). */
+            booked_at: string;
+            /** @description The appointment's start (ISO 8601). */
+            meeting_at: string | null;
+            calendar_id: string | null;
+            calendar_name: string | null;
+            /** @enum {string} */
+            state: "pending" | "unmarked" | "attended" | "no_show" | "invalid" | "cancelled";
+            /** @description This booking's credit on the bucket: 1 under single-touch models. */
+            credit_weight: number;
+            /** @description The person booked a further call after attending one. */
+            second_call: boolean;
+            /** @description Every appointment of the booking, oldest first. The first one dates and credits it. */
+            calls: components["schemas"]["BookingCall"][];
+            sends: components["schemas"]["BookingSendStatus"][];
+        };
+        BookingCall: {
+            /** @description The appointment's outcome event id. */
+            booking_id: string;
+            booked_at: string;
+            meeting_at: string | null;
+            /**
+             * @description This appointment's own state.
+             * @enum {string}
+             */
+            state: "pending" | "unmarked" | "attended" | "no_show" | "invalid" | "cancelled";
+            /**
+             * @description `first`; `second_call` when an earlier call of the booking was attended; else `reschedule`.
+             * @enum {string}
+             */
+            kind: "first" | "reschedule" | "second_call";
+        };
+        BookingSendStatus: {
+            event_name: string;
+            /** @enum {string} */
+            status: "sent" | "waiting" | "voided_before_send" | "not_sent";
+        };
         OverviewResponse: {
             data: components["schemas"]["OverviewTotals"] | components["schemas"]["OverviewDays"];
             meta: components["schemas"]["Meta"];
@@ -106254,7 +110390,9 @@ export interface components {
                 organic_direct_revenue: string;
                 /** @description Attributed revenue / spend. `null`, never `0`, exactly when `spend_available` is `false`. CAC, MER and NMER are not published — derive them from `spend` and the denominators here, and they inherit the null. */
                 roas: number | null;
+                /** @description Outcomes of every type in the period, without refunds/disputes and without steps that are never a total: `contact_clicked` (a WhatsApp tap), `quote_sent` and `deed_signed` (the same sale as its `closed_won`). Those still appear as their own keys in `outcome_counts`. */
                 outcomes: number;
+                /** @description The part of `outcomes` credited to an ad, on the same basis (the three steps above are never credited). */
                 attributed_outcomes: number;
                 /** @description Attributed CASH outcomes only. NOT the CAC denominator — CAC is total spend / `first_payment_customers` (new customers, attributed or not). Divide spend by THIS and you get cost per ad-attributed cash payment, which on a low-coverage profile differs from CAC by two orders of magnitude. */
                 attributed_cash_outcomes: number;
@@ -106352,7 +110490,9 @@ export interface components {
                 organic_direct_revenue: string;
                 /** @description Attributed revenue / spend. `null`, never `0`, exactly when `spend_available` is `false`. CAC, MER and NMER are not published — derive them from `spend` and the denominators here, and they inherit the null. */
                 roas: number | null;
+                /** @description Outcomes of every type in the period, without refunds/disputes and without steps that are never a total: `contact_clicked` (a WhatsApp tap), `quote_sent` and `deed_signed` (the same sale as its `closed_won`). Those still appear as their own keys in `outcome_counts`. */
                 outcomes: number;
+                /** @description The part of `outcomes` credited to an ad, on the same basis (the three steps above are never credited). */
                 attributed_outcomes: number;
                 /** @description Attributed CASH outcomes only. NOT the CAC denominator — CAC is total spend / `first_payment_customers` (new customers, attributed or not). Divide spend by THIS and you get cost per ad-attributed cash payment, which on a low-coverage profile differs from CAC by two orders of magnitude. */
                 attributed_cash_outcomes: number;
@@ -106453,7 +110593,9 @@ export interface components {
                 organic_direct_revenue: string;
                 /** @description Attributed revenue / spend. `null`, never `0`, exactly when `spend_available` is `false`. CAC, MER and NMER are not published — derive them from `spend` and the denominators here, and they inherit the null. */
                 roas: number | null;
+                /** @description Outcomes of every type in the period, without refunds/disputes and without steps that are never a total: `contact_clicked` (a WhatsApp tap), `quote_sent` and `deed_signed` (the same sale as its `closed_won`). Those still appear as their own keys in `outcome_counts`. */
                 outcomes: number;
+                /** @description The part of `outcomes` credited to an ad, on the same basis (the three steps above are never credited). */
                 attributed_outcomes: number;
                 /** @description Attributed CASH outcomes only. NOT the CAC denominator — CAC is total spend / `first_payment_customers` (new customers, attributed or not). Divide spend by THIS and you get cost per ad-attributed cash payment, which on a low-coverage profile differs from CAC by two orders of magnitude. */
                 attributed_cash_outcomes: number;
@@ -106557,7 +110699,9 @@ export interface components {
                 organic_direct_revenue: string;
                 /** @description Attributed revenue / spend. `null`, never `0`, exactly when `spend_available` is `false`. CAC, MER and NMER are not published — derive them from `spend` and the denominators here, and they inherit the null. */
                 roas: number | null;
+                /** @description Outcomes of every type in the period, without refunds/disputes and without steps that are never a total: `contact_clicked` (a WhatsApp tap), `quote_sent` and `deed_signed` (the same sale as its `closed_won`). Those still appear as their own keys in `outcome_counts`. */
                 outcomes: number;
+                /** @description The part of `outcomes` credited to an ad, on the same basis (the three steps above are never credited). */
                 attributed_outcomes: number;
                 /** @description Attributed CASH outcomes only. NOT the CAC denominator — CAC is total spend / `first_payment_customers` (new customers, attributed or not). Divide spend by THIS and you get cost per ad-attributed cash payment, which on a low-coverage profile differs from CAC by two orders of magnitude. */
                 attributed_cash_outcomes: number;
@@ -106890,10 +111034,20 @@ export interface components {
             /** @description The stored outcome event. The same id on every retry of the same key. */
             outcome_event_id: string | null;
             /**
-             * @description What the write did: `inserted` on the first delivery, `updated` on a retry, `enriched`/`skipped_lead_exists` on the one-lead-per-customer path.
+             * @description What the write did: `inserted` on the first delivery, `updated` on a retry, `enriched`/`skipped_lead_exists` on the one-lead-per-customer path, `noop` when `deduplicated_by` is set.
              * @example inserted
              */
             action: string;
+            /**
+             * @description Present when NOTHING was written because the event already exists; `outcome_event_id` is then that row. `form_external_id`: a `form_submitted` whose `properties.ghl_contact_id` + `properties.form_ref` name a submission Atribu already holds within 48 hours (its GoHighLevel webhook landed first, or this is a retry). `historical_existing_row`: a `historical` send for a row that exists, or any send for a row a `historical` send wrote — neither ever rewrites the other.
+             * @enum {string}
+             */
+            deduplicated_by?: "form_external_id" | "historical_existing_row";
+            /**
+             * @description Present when the event is filed `historical`: ledger only, never exported.
+             * @enum {boolean}
+             */
+            historical?: true;
             /** @description The identity the sale was filed under, when one resolved. NULL is normal for an anon-only sale — it stays joinable by `anonymous_id`. */
             customer_profile_id: string | null;
             conversion: components["schemas"]["IngestEventConversion"];
@@ -106935,7 +111089,7 @@ export interface components {
          */
         IngestEventBody: {
             /**
-             * @description The outcome type. Use `payment_received` for a closed sale where money changed hands (revenue_type `cash`, the only kind that counts toward ROAS) and `closed_won` for a won-but-unpaid deal (revenue_type `pipeline`). Any other name is accepted, but unless a conversion goal lists it in `source_event_names` the event becomes no conversion at all — check `conversion.matched` in the response.
+             * @description The outcome type. Use `payment_received` for a closed sale where money changed hands (revenue_type `cash`, the only kind that counts toward ROAS) and `closed_won` for a won-but-unpaid deal (revenue_type `pipeline`). `form_submitted` is ONE form submission (every submission, repeats included; never instead of `lead_created`): send the person in `user_traits`, the ad in `utm` / `click_ids`, and — when the form is a GoHighLevel form — `properties.ghl_contact_id` and `properties.form_ref` (the GHL form id), which file it under the same id Atribu's own GoHighLevel webhook uses for that submission, so the two collapse into one. Any other name is accepted, but unless a conversion goal lists it in `source_event_names` the event becomes no conversion at all — check `conversion.matched` in the response.
              * @example payment_received
              */
             event_name: string;
@@ -106987,6 +111141,22 @@ export interface components {
              */
             action_source?: "website" | "business_messaging" | "physical_store" | "system_generated" | "app" | "phone_call" | "chat" | "email" | "other";
             /**
+             * @description The buyer's browser user agent, when the outcome is the server twin of an action taken on a web page (the request your server received from that page). With `event_source_url` it makes the event a website event at Meta: an `action_source` that is absent or `system_generated` is sent as `website`, with this user agent and the page URL. Never sent without the buyer's consent to tracking: omit it when they declined. Stored with the outcome's client signals (kept 180 days, never in the event's raw payload) and sent to Meta CAPI as `user_data.client_user_agent`, after the profile's privacy settings (HIPAA strips it). Omitted: nothing changes.
+             * @example Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15
+             */
+            client_user_agent?: string;
+            /**
+             * @description The buyer's IP address (IPv4 or IPv6) as your server saw the page's request, for the same server twin. Same consent rule and storage as `client_user_agent`; sent as `user_data.client_ip_address` (HIPAA and `strip_ip` remove it). An invalid address is a 400. Omitted: nothing changes.
+             * @example 190.22.14.7
+             */
+            client_ip_address?: string;
+            /**
+             * Format: uri
+             * @description The page the action happened on. Stored as origin + path (the query string and fragment are dropped) and sent to Meta as `event_source_url` on a website event; a `platform_safe` or `hipaa` profile never sends a URL. With `client_user_agent`, an `action_source` that is absent or `system_generated` is sent as `website`; a declared `business_messaging`, `physical_store` or other source is kept, and then no URL is sent. Omitted: nothing changes.
+             * @example https://desarrolladora.cl/proyecto/terrazas-de-san-pedro
+             */
+            event_source_url?: string;
+            /**
              * @description How a payment outcome was recorded. `manual`: a person keyed it in (staff entry, backoffice sync, a bank-notice match a person confirmed). Atribu holds a manual payment for 6 hours (the payment hold) before it is sent to Meta, and never sends it if a reversal of the same sale arrives inside that time: Meta cannot retract a Purchase, and a correction recorded minutes later would otherwise count twice. `gateway`: a payment processor confirmed it (Mercado Pago, a payment link, a card terminal integration); it is sent as soon as the pipeline picks it up. Omit it and the payment is treated as `gateway`. The reversal is the `payment_refunded` outcome with `properties.original_sale_external_id` naming the sale. Only the top-level field declares it: `properties.payment_source` is ignored. It changes only when the payment is sent to an ad platform, never the revenue, the attribution or the dashboard.
              * @example manual
              * @enum {string}
@@ -107026,6 +111196,11 @@ export interface components {
                 /** @description `false` marks this event LEDGER ONLY (#1651): it still attributes and counts toward revenue and ROAS exactly like any other event, but it is never exported to Meta CAPI, Google Ads or TikTok — the tracking-exports candidate builder drops it before any outbound call, with the distinct reason `ledger_only_no_export`. Omitted or `true` exports normally, same as before this field existed. Send `false` whenever the buyer opted out of marketing — e.g. a health-restricted profile in `platform_safe` mode where the clinic still needs cash ROAS per campaign but the patient must produce no CAPI event. */
                 marketing?: boolean;
             };
+            /**
+             * @description `true` files a PAST event for display only (a backfill): it counts like any other event, but it is LEDGER ONLY and can never be exported — no Meta CAPI, Google Ads or TikTok event, no audience, no conversion lead — and, unlike `consent.marketing: false`, no profile setting can override that. Refused (400) on an event carrying `properties.value`. A historical send never rewrites an event that already exists (the response then carries `deduplicated_by: "historical_existing_row"`), and a later live send never rewrites a historical one. Omitted or `false`: a live event, as before this field existed.
+             * @example false
+             */
+            historical?: boolean;
             /**
              * @description The sale's own deal/order id. Retries with the same key land on the same outcome event — `external_id` is `api:<key>`. REQUIRED whenever `properties.value` is set: without it the key defaults to a fresh UUID, so a retried sale would be counted twice, and double-counted cash cannot be undone from the data. Also accepted as the `Idempotency-Key` header.
              * @example deal_88213
@@ -107716,6 +111891,7 @@ export interface components {
              *     `false` on every response from a healthy Atribu.
              */
             attribution_deferred: boolean;
+            visit_origin: components["schemas"]["VisitOrigin"] & (Record<string, never> | null);
         };
         /** @enum {string} */
         WaJoinMethod: "ctwa_referral" | "text_token" | "text_correlation" | "phone_identity_submitted" | "phone_identity_early" | "none";
@@ -107956,6 +112132,8 @@ export interface components {
                 profile_id: string;
                 recipient_emails: string[];
                 weekly_report: boolean;
+                /** @description Prepared every week but sent only by a person (the clinic's Executive or an admin). Omitted, the clinic's mode is left as it is. */
+                manual_send?: boolean;
             }[];
             template_id?: string | null;
             /**

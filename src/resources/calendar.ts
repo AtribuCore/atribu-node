@@ -36,6 +36,23 @@ export interface CalendarAttendeeInput {
 export type CalendarSendUpdates = "all" | "externalOnly" | "none";
 
 /**
+ * `opaque` (Google's default) marks the time busy to anyone reading free/busy;
+ * `transparent` leaves it free (e.g. an all-day task).
+ */
+export type CalendarEventTransparency = "opaque" | "transparent";
+
+/**
+ * The event's own reminders (Google `reminders`). A calendar Atribu creates has
+ * no default reminders, so an event on it is silent unless it sets `overrides`
+ * with `use_default: false`. At most 5 overrides; `minutes` 0–40320. Overrides
+ * with `use_default: true` are rejected (422). `overrides: []` means none.
+ */
+export interface CalendarEventRemindersInput {
+  use_default: boolean;
+  overrides?: Array<{ method: "popup" | "email"; minutes: number }>;
+}
+
+/**
  * Body for `POST /api/v1/calendar/events`. `start`/`end` are required.
  * `extended_private` round-trips back on the inbound `calendar.event.changed`
  * fan-out — tag your own link id (e.g. `vitrina_appointment_id`) here.
@@ -52,8 +69,15 @@ export interface CalendarCreateEventInput {
   attendees?: CalendarAttendeeInput[];
   extended_private?: Record<string, string>;
   send_updates?: CalendarSendUpdates;
+  transparency?: CalendarEventTransparency;
+  reminders?: CalendarEventRemindersInput;
   /** Ask Google for a fresh Meet room on the event; read it back as `hangout_link`. */
   conference?: "google_meet";
+  /**
+   * With `conference`: open the room so anyone with the link joins without
+   * knocking. Best-effort; the created event's `conference_access` reports it.
+   */
+  conference_access?: "open";
 }
 
 /**
@@ -73,6 +97,9 @@ export interface CalendarUpdateEventInput {
   attendees?: CalendarAttendeeInput[];
   extended_private?: Record<string, string>;
   send_updates?: CalendarSendUpdates;
+  transparency?: CalendarEventTransparency;
+  /** Replaces the event's reminders as a whole. */
+  reminders?: CalendarEventRemindersInput;
 }
 
 /** The `start`/`end` shape on a returned event (always all-keys-present, nullable). */
@@ -91,6 +118,11 @@ export interface CalendarEvent {
   html_link: string | null;
   /** The event's Google Meet link, or null when it has none. */
   hangout_link: string | null;
+  /**
+   * Create only: `"open"` when `conference_access: "open"` took and anyone with
+   * the link can join; null/absent otherwise.
+   */
+  conference_access?: "open" | null;
   ical_uid: string | null;
   updated: string | null;
   start: CalendarEventDateTime | null;

@@ -1353,6 +1353,25 @@ export interface OutcomeRecordedEvent extends BaseEvent {
       phone: string | null;
     } | null;
     contact_withheld: boolean;
+    /**
+     * `true` on a switch-on backlog `lead_qualification` event (decided before
+     * the profile was switched on for qualification delivery). Store it; never
+     * act on it as a new decision. Absent means live.
+     */
+    history?: true;
+    /**
+     * Only when `outcome_type` is `lead_qualification`: the lead's verdict under
+     * the profile's «Lead calificado» rules. `customer_key` is the GoHighLevel
+     * contact it is about. Apply it only when `version` is higher than the one
+     * you hold; `not_applicable` clears a verdict delivered earlier.
+     */
+    qualification?: {
+      state: "qualified" | "not_qualified" | "no_answers" | "not_applicable";
+      version: number;
+      decided_at: string;
+      qualified_rule_id: string | null;
+      rule_ids: string[];
+    };
   };
 }
 

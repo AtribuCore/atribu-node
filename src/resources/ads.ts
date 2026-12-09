@@ -73,6 +73,16 @@ export type AdsFunnelResponse =
   paths["/api/v1/ads/funnel"]["get"]["responses"][200]["content"]["application/json"];
 export type AdsFunnelOptions = AdsFunnelQuery & ReadExtras;
 
+type AdsBookingsQuery = paths["/api/v1/ads/bookings"]["get"]["parameters"]["query"];
+export type AdsBookingsResponse =
+  paths["/api/v1/ads/bookings"]["get"]["responses"][200]["content"]["application/json"];
+export type AdsBookingsOptions = AdsBookingsQuery & ReadExtras;
+
+type AdsBookingsListQuery = paths["/api/v1/ads/bookings/list"]["get"]["parameters"]["query"];
+export type AdsBookingsListResponse =
+  paths["/api/v1/ads/bookings/list"]["get"]["responses"][200]["content"]["application/json"];
+export type AdsBookingsListOptions = AdsBookingsListQuery & ReadExtras;
+
 type AdsFunnelStepsPath = paths["/api/v1/ads/funnel/steps"];
 export type AdsFunnelStepsResponse = AdsFunnelStepsPath["get"]["responses"][200]["content"]["application/json"];
 export type AdsFunnelStepsInput = NonNullable<AdsFunnelStepsPath["put"]["requestBody"]>["content"]["application/json"];
@@ -339,6 +349,38 @@ export class AdsResource {
     return this.http.request<AdsFunnelResponse>({
       method: "GET",
       path: "/api/v1/ads/funnel",
+      query,
+      signal,
+    });
+  }
+
+  /**
+   * GoHighLevel bookings per ad (default), ad set or campaign by their current
+   * state — pending, unmarked, attended, no_show, invalid, cancelled — and per
+   * Meta event whether they were sent. Credit-weighted under `model`;
+   * `totals` = Σ rows (including rows cut by `limit`) + `no_ad`, and
+   * `totals.bookings` + `not_projected` = every booking in range.
+   */
+  async bookings(options: AdsBookingsOptions): Promise<AdsBookingsResponse> {
+    const { signal, ...query } = options;
+    return this.http.request<AdsBookingsResponse>({
+      method: "GET",
+      path: "/api/v1/ads/bookings",
+      query,
+      signal,
+    });
+  }
+
+  /**
+   * The bookings behind one row of {@link bookings} (`key` = the entity id, or
+   * `none` for the no-ad bucket), newest first, with the customer. Needs
+   * `customers:read`.
+   */
+  async bookingsList(options: AdsBookingsListOptions): Promise<AdsBookingsListResponse> {
+    const { signal, ...query } = options;
+    return this.http.request<AdsBookingsListResponse>({
+      method: "GET",
+      path: "/api/v1/ads/bookings/list",
       query,
       signal,
     });

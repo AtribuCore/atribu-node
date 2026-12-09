@@ -188,7 +188,9 @@ export type DarkMessagingSpend =
   paths["/api/v1/profile/dark-messaging-spend"]["get"]["responses"][200]["content"]["application/json"]["data"];
 
 // #1060 — the attribution WINDOW settings: `click_window_days`,
-// `view_window_hours`, `first_touch_window_days`, `cash_window_days`. A
+// `view_window_hours`, `first_touch_window_days`, `cash_window_days` — plus
+// #2927's `booking_calendar_ids` (the GoHighLevel calendars that hold Bookings;
+// null = every calendar). A
 // narrow slice of `profile_attribution_settings` — session timeout/mode,
 // enrichment toggles and the export switches on that same row have no v1
 // surface yet and stay behind the console's internal tracking-settings page.
@@ -633,9 +635,11 @@ export class ProfileResource {
   }
 
   /**
-   * A PARTIAL update of the four attribution windows — an omitted key is left
-   * untouched. `cash_window_days: null` clears the override so cash
-   * conversions fall back to the normal windows.
+   * A PARTIAL update of the four attribution windows and `booking_calendar_ids`
+   * — an omitted key is left untouched. `cash_window_days: null` clears the
+   * override so cash conversions fall back to the normal windows;
+   * `booking_calendar_ids: null` counts every GoHighLevel calendar again (a set
+   * leaving out a calendar an enabled booking rule sends is a 409).
    *
    * A window change redefines which touches attach to which conversion
    * RETROACTIVELY, so every successful call enqueues ONE full-profile

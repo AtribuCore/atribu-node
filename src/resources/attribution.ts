@@ -38,6 +38,11 @@ export type AdPeopleResponse =
   paths["/api/v1/attribution/ad-people"]["get"]["responses"][200]["content"]["application/json"];
 export type AdPeopleOptions = AdPeopleQuery & ReadExtras;
 
+type VoidedBookingsQuery = paths["/api/v1/attribution/voided-bookings"]["get"]["parameters"]["query"];
+export type VoidedBookingsResponse =
+  paths["/api/v1/attribution/voided-bookings"]["get"]["responses"][200]["content"]["application/json"];
+export type VoidedBookingsOptions = VoidedBookingsQuery & ReadExtras;
+
 export type MessagingConversionChainResponse =
   paths["/api/v1/attribution/messaging/conversions/{id}"]["get"]["responses"][200]["content"]["application/json"];
 export type MessagingConversionChainOptions = ReadExtras;
@@ -152,6 +157,22 @@ export class AttributionResource {
     return this.http.request<AdPeopleResponse>({
       method: "GET",
       path: "/api/v1/attribution/ad-people",
+      query,
+      signal,
+    });
+  }
+
+  /**
+   * Bookings voided by their GoHighLevel appointment status (invalid /
+   * cancelled), per ad (default), ad set or campaign, split by reason: the ad
+   * each WOULD be credited to under `model`. These bookings are excluded from
+   * every other number; `totals.not_projected` counts ones not evaluated yet.
+   */
+  async voidedBookings(options: VoidedBookingsOptions): Promise<VoidedBookingsResponse> {
+    const { signal, ...query } = options;
+    return this.http.request<VoidedBookingsResponse>({
+      method: "GET",
+      path: "/api/v1/attribution/voided-bookings",
       query,
       signal,
     });

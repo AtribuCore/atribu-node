@@ -29,6 +29,10 @@ export type ApiErrorCode =
   | "provider_error"
   | "service_unavailable"
   | "internal_error"
+  // POST /api/v1/messages — Meta send outcomes and refusals.
+  | "send_outcome_unknown"
+  | "account_temporarily_restricted"
+  | "attachment_refused"
   // #1653 — email send verdicts from the mailbox's provider.
   | "account_suspended"
   | "auth_revoked"

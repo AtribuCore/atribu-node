@@ -110,6 +110,25 @@ export type ExportRuleBookingCalendarsResponse =
 export type ExportRuleBookingFieldsResponse =
   paths["/api/v1/exports/rules/booking-fields"]["get"]["responses"][200]["content"]["application/json"];
 
+/** Qualified through Atribu A2 — the «Lead calificado» rules, their questions and accepted answers. */
+export type QualificationQuestionsResponse =
+  paths["/api/v1/qualification/questions"]["get"]["responses"][200]["content"]["application/json"];
+
+/** Forms slice A2 — one rule's verdicts per UTC day (sent / would send / held by reason). */
+export type ExportRuleVerdictsResponse =
+  paths["/api/v1/exports/rules/{id}/verdicts"]["get"]["responses"][200]["content"]["application/json"];
+
+/** Forms slice A2 — the profile's form submissions definition, for a form rule's `source_ref_id`. */
+export type ExportFormDefinitionResponse =
+  paths["/api/v1/exports/rules/form-definition"]["get"]["responses"][200]["content"]["application/json"];
+
+export interface ExportRuleVerdictsOptions extends ReadExtras {
+  /** `YYYY-MM-DD`, inclusive, UTC. Default: 6 days before `date_to`. */
+  date_from?: string;
+  /** `YYYY-MM-DD`, inclusive, UTC. Default: today. At most 31 days in all. */
+  date_to?: string;
+}
+
 export type ExportTestSendInput = NonNullable<
   paths["/api/v1/exports/test"]["post"]["requestBody"]
 >["content"]["application/json"];
@@ -425,6 +444,34 @@ export class ExportsResource {
   }
 
   /**
+   * Forms slice A2 — the profile's form submissions definition (hidden from
+   * goal lists until the Formularios reads ship) and the live rules on it:
+   * the `source_ref_id` of a `form_submitted → Lead` rule.
+   */
+  async formDefinition(options: ReadExtras = {}): Promise<ExportFormDefinitionResponse> {
+    return this.http.request<ExportFormDefinitionResponse>({
+      method: "GET",
+      path: "/api/v1/exports/rules/form-definition",
+      signal: options.signal,
+    });
+  }
+
+  /**
+   * Forms slice A2 — what one rule decided, per UTC day: sent, would send
+   * (Meta dry run), in flight, failed, and held by reason. Read a rule's
+   * dry-run period with it before switching the rule live.
+   */
+  async ruleVerdicts(id: string, options: ExportRuleVerdictsOptions = {}): Promise<ExportRuleVerdictsResponse> {
+    const { signal, ...query } = options;
+    return this.http.request<ExportRuleVerdictsResponse>({
+      method: "GET",
+      path: `/api/v1/exports/rules/${encodeURIComponent(id)}/verdicts`,
+      query,
+      signal,
+    });
+  }
+
+  /**
    * #2688 — the GoHighLevel contact custom fields a rule's qualification
    * filter (`source_config.contact_field_conditions`) can name: GHL's name,
    * type and option labels, and how many booking contacts answered each.
@@ -433,6 +480,21 @@ export class ExportsResource {
     return this.http.request<ExportRuleBookingFieldsResponse>({
       method: "GET",
       path: "/api/v1/exports/rules/booking-fields",
+      signal: options.signal,
+    });
+  }
+
+  /**
+   * Qualified through Atribu A2 — the profile's «Lead calificado» rules
+   * (`lead_created` rules with `contact_field_conditions`): each condition's
+   * GoHighLevel field, operator and accepted answers, plus the distinct
+   * questions with GHL's name, key, type and options. Configuration only, no
+   * person data. Needs `conversions:read`.
+   */
+  async qualificationQuestions(options: ReadExtras = {}): Promise<QualificationQuestionsResponse> {
+    return this.http.request<QualificationQuestionsResponse>({
+      method: "GET",
+      path: "/api/v1/qualification/questions",
       signal: options.signal,
     });
   }

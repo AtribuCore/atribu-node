@@ -79,6 +79,17 @@ export type ConversionAttributionResponse =
   paths["/api/v1/conversions/attribution"]["get"]["responses"][200]["content"]["application/json"];
 export type ConversionAttributionOptions = ConversionAttributionQuery & ReadExtras;
 
+// Forms slice A3a — form submissions and the people behind them.
+type FormsQuery = paths["/api/v1/forms"]["get"]["parameters"]["query"];
+export type FormsResponse =
+  paths["/api/v1/forms"]["get"]["responses"][200]["content"]["application/json"];
+export type FormsOptions = FormsQuery & ReadExtras;
+
+type FormPeopleQuery = paths["/api/v1/forms/people"]["get"]["parameters"]["query"];
+export type FormPeopleResponse =
+  paths["/api/v1/forms/people"]["get"]["responses"][200]["content"]["application/json"];
+export type FormPeopleOptions = FormPeopleQuery & ReadExtras;
+
 // #1776 — campaign-level pause / resume and the live status read before them.
 export type CampaignStatusResponse =
   paths["/api/v1/campaigns/{id}/status"]["get"]["responses"][200]["content"]["application/json"];
@@ -352,6 +363,39 @@ export class AnalyticsResource {
     return this.http.request<ConversionAttributionResponse>({
       method: "GET",
       path: "/api/v1/conversions/attribution",
+      query,
+      signal,
+    });
+  }
+
+  /**
+   * Form submissions of the window — people, submissions, wrote, booked —
+   * total or per day, overall or per campaign / ad set / ad, credited under
+   * `model` (omitted: the PROFILE's own model; `meta.model` says which). One
+   * counted form per person per 48 hours. `analytics:read`.
+   */
+  async forms(options: FormsOptions): Promise<FormsResponse> {
+    const { signal, ...query } = options;
+    return this.http.request<FormsResponse>({
+      method: "GET",
+      path: "/api/v1/forms",
+      query,
+      signal,
+    });
+  }
+
+  /**
+   * One page of the people with a form: your own `external_customer_id`,
+   * first / last form, count, first conversation after the form, and the ad
+   * credited to their first form under `model` (omitted: the profile's).
+   * Narrow with `external_customer_ids`; while `pagination.has_next` pass
+   * `pagination.cursor` back as `cursor`. `analytics:read`.
+   */
+  async formPeople(options: FormPeopleOptions): Promise<FormPeopleResponse> {
+    const { signal, ...query } = options;
+    return this.http.request<FormPeopleResponse>({
+      method: "GET",
+      path: "/api/v1/forms/people",
       query,
       signal,
     });

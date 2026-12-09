@@ -43,6 +43,10 @@ export type AdBuilderRollbackResponse = PostOk<"/api/v1/ad-builder/actions/{id}/
 export type AdBuilderActivateInput = NonNullable<Body<"/api/v1/ad-builder/objects/{id}/activate">>;
 export type AdBuilderActivateResponse = PostOk<"/api/v1/ad-builder/objects/{id}/activate">;
 export type AdAccountLimitsResponse = GetOk<"/api/v1/ad-account">;
+export type AdBuilderObjectsBatchResponse = GetOk<"/api/v1/ad-builder/objects">;
+export type AdAccountBlockersResponse = GetOk<"/api/v1/ad-account/blockers">;
+export type AdBuilderWhatsAppGoalsResponse = GetOk<"/api/v1/ad-builder/whatsapp-goals">;
+export type AdBuilderGeoSearchResponse = GetOk<"/api/v1/ad-builder/geo-search">;
 export type AdAccountPixelsResponse = GetOk<"/api/v1/ad-account/pixels">;
 export type AdAccountPixelCreateInput = Body<"/api/v1/ad-account/pixels">;
 export type AdAccountPixelCreateResponse = PostOk<"/api/v1/ad-account/pixels">;
@@ -120,6 +124,71 @@ export class AdBuilderResource {
       path: `/api/v1/ad-builder/objects/${encodeURIComponent(objectId)}`,
       query: level ? { level } : {},
       signal,
+    });
+  }
+
+  /** #2947 — delivery / review status of a whole launch (1 to 50 Meta ids) in one Graph batch. `campaigns:read`. */
+  objects(
+    ids: string[],
+    options: ReadExtras & { ad_account_id?: string } = {},
+  ): Promise<AdBuilderObjectsBatchResponse> {
+    const { signal, ad_account_id } = options;
+    return this.http.request<AdBuilderObjectsBatchResponse>({
+      method: "GET",
+      path: "/api/v1/ad-builder/objects",
+      query: { ids: ids.join(","), ...(ad_account_id ? { ad_account_id } : {}) },
+      signal,
+    });
+  }
+
+  /** #2947 — what stops every ad on the account (status, spend cap, daily limit). `campaigns:read`. */
+  adAccountBlockers(options: ReadExtras & { ad_account_id?: string } = {}): Promise<AdAccountBlockersResponse> {
+    const { signal, ad_account_id } = options;
+    return this.http.request<AdAccountBlockersResponse>({
+      method: "GET",
+      path: "/api/v1/ad-account/blockers",
+      query: ad_account_id ? { ad_account_id } : {},
+      signal,
+    });
+  }
+
+  /**
+   * #2945 — which WhatsApp optimization goals (`conversations` | `lead` | `purchase`) Meta accepts for a Page +
+   * number. validate_only, cached 24 h, at most one probe batch per Page per hour. `campaigns:read`.
+   */
+  whatsappGoals(
+    query: { page_id: string; whatsapp_phone_number: string; ad_account_id?: string; refresh?: boolean; country?: string },
+    options: ReadExtras = {},
+  ): Promise<AdBuilderWhatsAppGoalsResponse> {
+    const { page_id, whatsapp_phone_number, ad_account_id, refresh, country } = query;
+    return this.http.request<AdBuilderWhatsAppGoalsResponse>({
+      method: "GET",
+      path: "/api/v1/ad-builder/whatsapp-goals",
+      query: {
+        page_id,
+        whatsapp_phone_number,
+        ...(ad_account_id ? { ad_account_id } : {}),
+        ...(refresh !== undefined ? { refresh: String(refresh) } : {}),
+        ...(country ? { country } : {}),
+      },
+      signal: options.signal,
+    });
+  }
+
+  /**
+   * #2949 — Meta's location search: region or city (comuna) keys matching `q` in `country` (default `CL`),
+   * to verify a key before targeting it. One Graph read, nothing created. `campaigns:read`.
+   */
+  geoSearch(
+    query: { q: string; type: "region" | "city"; country?: string; ad_account_id?: string },
+    options: ReadExtras = {},
+  ): Promise<AdBuilderGeoSearchResponse> {
+    const { q, type, country, ad_account_id } = query;
+    return this.http.request<AdBuilderGeoSearchResponse>({
+      method: "GET",
+      path: "/api/v1/ad-builder/geo-search",
+      query: { q, type, ...(country ? { country } : {}), ...(ad_account_id ? { ad_account_id } : {}) },
+      signal: options.signal,
     });
   }
 

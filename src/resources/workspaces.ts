@@ -84,6 +84,13 @@ export type WorkspaceOutcomeFunnelResponse =
   paths["/api/v1/workspaces/{workspaceId}/outcome-funnel"]["get"]["responses"][200]["content"]["application/json"];
 export type WorkspaceAccountCheckSummaryResponse =
   paths["/api/v1/workspaces/{workspaceId}/account-checks/summary"]["get"]["responses"][200]["content"]["application/json"];
+/** #2981 — «Mi cartera»: the caller's clinics ranked by what needs attention. */
+export type WorkspacePortfolioOptions = NonNullable<
+  paths["/api/v1/workspaces/{workspaceId}/portfolio"]["get"]["parameters"]["query"]
+> &
+  ReadExtras;
+export type WorkspacePortfolioResponse =
+  paths["/api/v1/workspaces/{workspaceId}/portfolio"]["get"]["responses"][200]["content"]["application/json"];
 
 type WorkspaceAuditQuery = NonNullable<
   paths["/api/v1/workspaces/{workspaceId}/audit"]["get"]["parameters"]["query"]
@@ -279,6 +286,12 @@ export type ReportPreviewsResponse =
   paths["/api/v1/workspaces/{workspaceId}/reports/previews"]["get"]["responses"][200]["content"]["application/json"];
 export type ReportPreviewHoldResponse =
   paths["/api/v1/workspaces/{workspaceId}/reports/previews/{previewId}"]["patch"]["responses"][200]["content"]["application/json"];
+/** #2986 — one preview as its sender sees it: the recipients a send reaches, and whether it can be sent. */
+export type ReportPreviewToSendResponse =
+  paths["/api/v1/workspaces/{workspaceId}/reports/previews/{previewId}"]["get"]["responses"][200]["content"]["application/json"];
+/** #2986 — the preview after a person pressed send. */
+export type ReportPreviewSendResponse =
+  paths["/api/v1/workspaces/{workspaceId}/reports/previews/{previewId}/send"]["post"]["responses"][200]["content"]["application/json"];
 export type ReportRecipientsResponse =
   paths["/api/v1/workspaces/{workspaceId}/reports/recipients"]["get"]["responses"][200]["content"]["application/json"];
 export type ReportRecipientsPutInput = NonNullable<
@@ -318,6 +331,18 @@ export type WorkspaceInvitationCreateResponse =
   paths["/api/v1/workspaces/{workspaceId}/invitations"]["post"]["responses"][201]["content"]["application/json"];
 export type WorkspaceInvitationDeleteResponse =
   paths["/api/v1/workspaces/{workspaceId}/invitations/{invitationId}"]["delete"]["responses"][200]["content"]["application/json"];
+
+// #2980 — an agency's Executives and their Portfolios.
+export type WorkspaceExecutivesListResponse =
+  paths["/api/v1/workspaces/{workspaceId}/executives"]["get"]["responses"][200]["content"]["application/json"];
+export type WorkspaceExecutive = WorkspaceExecutivesListResponse["data"]["executives"][number];
+export type WorkspaceExecutiveUpsertBody = NonNullable<
+  paths["/api/v1/workspaces/{workspaceId}/executives"]["put"]["requestBody"]
+>["content"]["application/json"];
+export type WorkspaceExecutiveUpsertResponse =
+  paths["/api/v1/workspaces/{workspaceId}/executives"]["put"]["responses"][200]["content"]["application/json"];
+export type WorkspaceExecutiveRemoveResponse =
+  paths["/api/v1/workspaces/{workspaceId}/executives/{userId}"]["delete"]["responses"][200]["content"]["application/json"];
 
 export type WorkspaceSenderDomainResponse =
   paths["/api/v1/workspaces/{workspaceId}/sender-domain"]["get"]["responses"][200]["content"]["application/json"];
@@ -863,6 +888,25 @@ export class WorkspacesResource {
       method: "GET",
       path: `/api/v1/workspaces/${encodeURIComponent(workspaceId)}/account-checks/summary`,
       signal: options.signal,
+    });
+  }
+
+  /**
+   * «Mi cartera» (#2981): every profile the caller can open (an Executive:
+   * their Portfolio), ranked — open critical finding, open warning, the
+   * largest real cost-per-Lead worsening, unreadable, quiet. Without dates,
+   * the last complete Monday–Sunday week. Session bearers only.
+   */
+  async portfolio(
+    workspaceId: string,
+    options: WorkspacePortfolioOptions = {},
+  ): Promise<WorkspacePortfolioResponse> {
+    const { signal, ...query } = options;
+    return this.http.request<WorkspacePortfolioResponse>({
+      method: "GET",
+      path: `/api/v1/workspaces/${encodeURIComponent(workspaceId)}/portfolio`,
+      query,
+      signal,
     });
   }
 
@@ -1458,6 +1502,39 @@ export class WorkspacesResource {
     });
   }
 
+  /**
+   * #2986 — one clinic report preview with the recipients a send would reach and
+   * whether the caller can send it now (a workspace admin, or the clinic's Executive).
+   */
+  async reportPreviewToSend(
+    workspaceId: string,
+    previewId: string,
+    options: ReadExtras = {},
+  ): Promise<ReportPreviewToSendResponse> {
+    return this.http.request<ReportPreviewToSendResponse>({
+      method: "GET",
+      path: `/api/v1/workspaces/${encodeURIComponent(workspaceId)}/reports/previews/${encodeURIComponent(previewId)}`,
+      signal: options.signal,
+    });
+  }
+
+  /**
+   * #2986 — send a prepared clinic report (a preview waiting for a person) to the
+   * clinic's configured recipients. No body: recipients and content are not the
+   * sender's to choose. Pressing it twice is harmless.
+   */
+  async sendReportPreview(
+    workspaceId: string,
+    previewId: string,
+    options: ReadExtras = {},
+  ): Promise<ReportPreviewSendResponse> {
+    return this.http.request<ReportPreviewSendResponse>({
+      method: "POST",
+      path: `/api/v1/workspaces/${encodeURIComponent(workspaceId)}/reports/previews/${encodeURIComponent(previewId)}/send`,
+      signal: options.signal,
+    });
+  }
+
   /** Every reachable clinic's report recipients (0–3 each) and whether its weekly report is on. */
   async reportRecipients(
     workspaceId: string,
@@ -1633,6 +1710,52 @@ export class WorkspacesResource {
     return this.http.request<WorkspaceInvitationDeleteResponse>({
       method: "DELETE",
       path: `/api/v1/workspaces/${encodeURIComponent(workspaceId)}/invitations/${encodeURIComponent(invitationId)}`,
+      signal: options.signal,
+    });
+  }
+
+  /**
+   * The agency's Executives (guests marked as account executives), every live
+   * Profile, and the ones no Executive holds. Owner/admin only.
+   */
+  async executives(
+    workspaceId: string,
+    options: ReadExtras = {},
+  ): Promise<WorkspaceExecutivesListResponse> {
+    return this.http.request<WorkspaceExecutivesListResponse>({
+      method: "GET",
+      path: `/api/v1/workspaces/${encodeURIComponent(workspaceId)}/executives`,
+      signal: options.signal,
+    });
+  }
+
+  /**
+   * Add an Executive by email, or replace their Portfolio: `profile_ids` is
+   * their COMPLETE set of Profiles. 201 + one welcome email when the person
+   * gets an active membership; 200 on an edit. Agency plan only.
+   */
+  async upsertExecutive(
+    workspaceId: string,
+    body: WorkspaceExecutiveUpsertBody,
+    options: ReadExtras = {},
+  ): Promise<WorkspaceExecutiveUpsertResponse> {
+    return this.http.request<WorkspaceExecutiveUpsertResponse>({
+      method: "PUT",
+      path: `/api/v1/workspaces/${encodeURIComponent(workspaceId)}/executives`,
+      body,
+      signal: options.signal,
+    });
+  }
+
+  /** Remove an Executive: their access is revoked and their Profiles may become unassigned. */
+  async removeExecutive(
+    workspaceId: string,
+    userId: string,
+    options: ReadExtras = {},
+  ): Promise<WorkspaceExecutiveRemoveResponse> {
+    return this.http.request<WorkspaceExecutiveRemoveResponse>({
+      method: "DELETE",
+      path: `/api/v1/workspaces/${encodeURIComponent(workspaceId)}/executives/${encodeURIComponent(userId)}`,
       signal: options.signal,
     });
   }

@@ -96,6 +96,40 @@ describe("calendar resource", () => {
     expect(out.id).toBe("evt1");
   });
 
+  it("createEvent / updateEvent forward transparency and reminders as sent", async () => {
+    const event = {
+      id: "evt1", status: "confirmed", html_link: null, ical_uid: null, updated: null, start: null, end: null,
+    };
+    const { http, calls } = fakeHttp(event);
+    const resource = new CalendarResource(http);
+    await resource.createEvent({
+      connection_id: "c1",
+      calendar_id: "cal_1",
+      start: { date: "2026-06-01" },
+      end: { date: "2026-06-02" },
+      send_updates: "none",
+      transparency: "transparent",
+      reminders: { use_default: false, overrides: [{ method: "popup", minutes: 30 }] },
+    });
+    await resource.updateEvent("evt1", {
+      connection_id: "c1",
+      calendar_id: "cal_1",
+      transparency: "opaque",
+      reminders: { use_default: false, overrides: [] },
+    });
+    expect(calls).toHaveLength(2);
+    expect(calls[0]?.body).toMatchObject({
+      transparency: "transparent",
+      reminders: { use_default: false, overrides: [{ method: "popup", minutes: 30 }] },
+    });
+    expect(calls[1]?.body).toEqual({
+      connection_id: "c1",
+      calendar_id: "cal_1",
+      transparency: "opaque",
+      reminders: { use_default: false, overrides: [] },
+    });
+  });
+
   it("updateEvent encodes the event id in the path", async () => {
     const { http, calls } = fakeHttp({
       id: "a/b",

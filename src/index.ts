@@ -72,6 +72,8 @@ export type {
   CalendarEventDateTimeInput,
   CalendarAttendeeInput,
   CalendarSendUpdates,
+  CalendarEventTransparency,
+  CalendarEventRemindersInput,
   CalendarCreateEventInput,
   CalendarUpdateEventInput,
   CalendarEventDateTime,
@@ -222,6 +224,8 @@ export type {
   MessagingKpiResponse,
   AdPeopleOptions,
   AdPeopleResponse,
+  VoidedBookingsOptions,
+  VoidedBookingsResponse,
   MessagingConversionChainOptions,
   MessagingConversionChainResponse,
 } from "./resources/attribution";
@@ -241,6 +245,13 @@ export type {
 } from "./resources/organic";
 
 export type { AdCreativeAnalysisResponse } from "./resources/ads";
+// GoHighLevel bookings per ad by current state, and the bookings behind a row.
+export type {
+  AdsBookingsOptions,
+  AdsBookingsResponse,
+  AdsBookingsListOptions,
+  AdsBookingsListResponse,
+} from "./resources/ads";
 // #489 — the AI console operations' response types, so a Client Component can
 // `import type` the published DTO instead of hand-mirroring an internal route's
 // body (which is how `ad-inline-analysis.tsx` and `ai-analysis-sheet.tsx` each
@@ -328,6 +339,15 @@ export type {
   // #1764 — the Top Performers export bundle.
   WorkspaceTopPerformersExportBody,
   WorkspaceTopPerformersExportPromptResponse,
+  // #2980 — an agency's Executives and their Portfolios.
+  WorkspaceExecutivesListResponse,
+  WorkspaceExecutive,
+  WorkspaceExecutiveUpsertBody,
+  WorkspaceExecutiveUpsertResponse,
+  WorkspaceExecutiveRemoveResponse,
+  // #2981 — «Mi cartera».
+  WorkspacePortfolioOptions,
+  WorkspacePortfolioResponse,
 } from "./resources/workspaces";
 export type { BinaryResponse } from "./http";
 // #648 — the user-scoped surface. Session bearers only, and the only scope form

@@ -7,6 +7,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [5.1.0] - 2026-12-09
+
+Minor: additive calendar fields (`transparency`, `reminders`), `exports.qualificationQuestions()`, click-to-WhatsApp opening messages; changed calendar behaviour (Google throttling as `429`, `Idempotency-Key` honoured on event create); one fix.
+
+### Added
+
+- **`calendar.createEvent` / `calendar.updateEvent`: `transparency` and `reminders`** — optional. `transparency: "transparent"` keeps the event out of the person's busy time (Google's default is `opaque`). `reminders: { use_default, overrides? }` sets the event's own alerts (`overrides`: up to 5 `{ method: "popup" | "email", minutes }`, minutes 0–40320, only with `use_default: false`; `[]` means none) — a calendar Atribu creates has no default reminders, so an event there is silent without them. On update, `reminders` replaces the event's reminders as a whole. Omitted, both behave as before. Types `CalendarEventTransparency`, `CalendarEventRemindersInput`.
+
+- **`exports.qualificationQuestions()`** — `GET /api/v1/qualification/questions`: the profile's «Lead calificado» rules (`lead_created` rules with `contact_field_conditions`), each condition's GoHighLevel field, operator and accepted answers, and the distinct questions with GoHighLevel's name, key, type and option labels; per condition `values_not_in_options`, per rule `send_hold_minutes`, per question `enabled_rule_ids`; `labels_error` when the field list could not be read. Configuration only, no person data; a linked app's key gets `name: null` on rules. Scope `conversions:read`. Type `QualificationQuestionsResponse`.
+
+- **`adBuilder.createCreative({ opening_message })`** — a click-to-WhatsApp creative can carry a `greeting` (≤ 300 characters) plus either a `prefilled_message` or up to 4 `ice_breakers` (titles ≤ 80 characters). The answer adds `opening_message_stored` and `opening_message_honored`, read back from Meta. Optional; omitted, the creative is created as before.
+
+### Changed
+
+- **Calendar: Google Calendar throttling now arrives as `429`** (`rate_limit_exceeded`, or `quota_exceeded` for a usage limit / daily quota) with `Retry-After`, so `AtribuApiError.retry` reads `retry_after`. Before, the API answered `403 forbidden` (hint `do_not_retry`) or `502 provider_error`. Server-side change; the calendar operations' generated types list the new `429`. No signature changed.
+
+- **`calendar.createEvent`: the `Idempotency-Key` it sends is now honoured** — the API used to ignore it on event creation. The same `idempotencyKey` within 24 hours replays the first created event instead of creating a second one; reusing it with a different body throws `409 idempotency_key_conflict`; while the first is still running, `409 idempotency_key_in_flight`. Without `idempotencyKey` the SDK sends a fresh UUID per request, each `withRetry` attempt included, so nothing changes for callers that do not pass one. Pass your own stable key (the same on every retry of one logical create) to make retries safe. Types regenerated; no signature changed.
+
+### Fixed
+
+- **`instagram.accounts.listMediaComments`** — each reply is now listed exactly once, nested under its parent, with its author's `username` and a correct `is_own`. Meta's comments edge returns every reply twice (nested without an author, and again at top level), so replies showed up twice and the business's own replies read as an unknown user. A page can now hold fewer than `limit` top-level comments while `meta.has_next` is true; page on `has_next`. No shape or signature change.
+
 ## [5.0.0] - 2026-11-17
 
 Major because of the plan-catalog renames below (#2253, #2263). Also carries everything from 4.0.0, which was never published to npm.

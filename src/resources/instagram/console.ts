@@ -457,8 +457,10 @@ export class InstagramAccountsResource {
 
   /**
    * One page of the comments on one of the account's posts, read live from
-   * Meta, top-level comments with their replies nested. Page with
-   * `meta.next_after` while `meta.has_next` is true.
+   * Meta, top-level comments with their replies nested, each reply exactly
+   * once. Page with `meta.next_after` while `meta.has_next` is true — a page
+   * can hold fewer than `limit` top-level comments even when more follow,
+   * so page on `has_next`, never on the count.
    *
    * `mediaId` is the Instagram media id (`ig_media_id`), not an Atribu uuid.
    */
