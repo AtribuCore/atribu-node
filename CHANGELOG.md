@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [5.2.0] - 2026-12-09
+
+Minor: one additive value on the hand-written `OauthScope` union (`calendar_personal`). No generated-type change.
+
+### Added
+
+- **`OauthScope` value `calendar_personal`** — `buildAuthorizeUrl({ provider: "calendar", scope: "calendar_personal" })` connects one person's own booking calendar asking Google only for `calendar.app.created` (no `calendar.acls`). The exchange mints the same `calendar` + `calendar.manage` key and the same `google_calendar` connection as `calendar`; the ACL methods answer `calendar_scope_required` on it. Your OAuth app's `allowed_scopes` must list it. A connect on a Google account that already backs a live booking connection on the Profile returns that connection and keeps its wider grant.
+
 ## [5.1.0] - 2026-12-09
 
 Minor: additive calendar fields (`transparency`, `reminders`), `exports.qualificationQuestions()`, click-to-WhatsApp opening messages; changed calendar behaviour (Google throttling as `429`, `Idempotency-Key` honoured on event create); one fix.

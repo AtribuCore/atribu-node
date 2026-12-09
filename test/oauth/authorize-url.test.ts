@@ -52,6 +52,7 @@ describe("buildAuthorizeUrl", () => {
       "instagram",
       "email",
       "calendar",
+      "calendar_personal",
       "calendar_read",
       "analytics",
       "analytics_pii",

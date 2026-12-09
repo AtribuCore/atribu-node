@@ -7,7 +7,7 @@ export type OauthProvider = "whatsapp" | "instagram" | "calendar";
  * `src/lib/oauth/exchange.ts`, which is the authoritative list and the one the
  * admin registration enum reads.
  *
- * The first five are CONNECTION scopes: they pair with a `provider` and produce
+ * The first six are CONNECTION scopes: they pair with a `provider` and produce
  * a grant bound to the `data_connections` row the flow creates. The rest are
  * CONNECTIONLESS — they delegate the Profile itself. A consumer app normally
  * obtains those through `POST /api/v1/profiles` (`scopes: [...]`) rather than a
@@ -22,6 +22,7 @@ export type OauthScope =
   | "instagram"
   | "email"
   | "calendar"
+  | "calendar_personal"
   | "calendar_read"
   | "analytics"
   | "analytics_pii"
