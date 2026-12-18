@@ -262,3 +262,83 @@ describe("durable booking intention contract", () => {
     expect(calls.filter(c => c.method !== "GET").every(c => c.retryable === false)).toBe(true);
   });
 });
+
+describe("calendar resource — full calendar access", () => {
+  function pageHttp(body: unknown) {
+    const calls: RequestOptions[] = [];
+    const http: HttpClientLike = {
+      async request<T>(opts: RequestOptions): Promise<T> {
+        calls.push(opts);
+        return body as T;
+      },
+    };
+    return { http, calls };
+  }
+
+  it("listEvents → GET with snake_case query, repeated extended_private, camelCase cursors", async () => {
+    const { http, calls } = pageHttp({ data: [{ id: "e1" }], next_page_token: null, next_sync_token: "s1" });
+    const out = await new CalendarResource(http).listEvents({
+      connectionId: "c1",
+      calendarId: "primary",
+      q: "pérez",
+      timeMin: "2026-12-01T00:00:00Z",
+      singleEvents: true,
+      orderBy: "start_time",
+      extendedPrivate: { a: "1", b: "2" },
+    });
+    const call = only(calls);
+    expect(call.method).toBe("GET");
+    const url = new URL(call.path, "https://x");
+    expect(url.pathname).toBe("/api/v1/calendar/events");
+    expect(url.searchParams.get("q")).toBe("pérez");
+    expect(url.searchParams.get("single_events")).toBe("true");
+    expect(url.searchParams.get("order_by")).toBe("start_time");
+    expect(url.searchParams.getAll("extended_private")).toEqual(["a=1", "b=2"]);
+    expect(url.searchParams.has("sync_token")).toBe(false);
+    expect(out).toEqual({ data: [{ id: "e1" }], nextPageToken: null, nextSyncToken: "s1" });
+  });
+
+  it("getEvent / listInstances / listCalendarList / getCalendar / listColors / me → GETs on their paths", async () => {
+    const { http, calls } = fakeHttp({});
+    const cal = new CalendarResource(http);
+    await cal.getEvent("ev/1", { connectionId: "c1", calendarId: "primary" });
+    await cal.getCalendar("a@b.com", "c1");
+    await cal.listColors("c1");
+    await cal.me("c1");
+    const paths = calls.map((c) => [c.method, new URL(c.path, "https://x").pathname]);
+    expect(paths).toEqual([
+      ["GET", "/api/v1/calendar/events/ev%2F1"],
+      ["GET", "/api/v1/calendar/calendar-list/a%40b.com"],
+      ["GET", "/api/v1/calendar/colors"],
+      ["GET", "/api/v1/calendar/me"],
+    ]);
+    const { http: h2, calls: c2 } = pageHttp({ data: [], next_page_token: "p2" });
+    const r1 = await new CalendarResource(h2).listInstances("series", { connectionId: "c1", calendarId: "primary", limit: 10 });
+    const r2 = await new CalendarResource(h2).listCalendarList({ connectionId: "c1", minAccessRole: "writer" });
+    expect(new URL(c2[0]!.path, "https://x").pathname).toBe("/api/v1/calendar/events/series/instances");
+    expect(new URL(c2[1]!.path, "https://x").searchParams.get("min_access_role")).toBe("writer");
+    expect(r1.nextPageToken).toBe("p2");
+    expect(r2.nextPageToken).toBe("p2");
+  });
+
+  it("POST actions send their body; quick add and following carry the Idempotency-Key", async () => {
+    const { http, calls } = fakeHttp({});
+    const cal = new CalendarResource(http);
+    const ref = { connection_id: "c1", calendar_id: "primary" };
+    await cal.quickAddEvent({ ...ref, text: "Almuerzo mañana 13h" }, { idempotencyKey: "k1" });
+    await cal.addAttendees("e1", { ...ref, attendees: [{ email: "x@y.com", optional: true }] });
+    await cal.respondToEvent("e1", { ...ref, response: "tentative" });
+    await cal.moveEvent("e1", { ...ref, destination_calendar_id: "other" });
+    await cal.updateFollowing("e1_20261215", { ...ref, location: "Sala 2" }, { idempotencyKey: "k2" });
+    await cal.freeBusy({ connection_id: "c1", calendar_ids: ["primary"], time_min: "a", time_max: "b" });
+    expect(calls.map((c) => [c.method, c.path, c.idempotencyKey])).toEqual([
+      ["POST", "/api/v1/calendar/events/quick-add", "k1"],
+      ["POST", "/api/v1/calendar/events/e1/attendees", undefined],
+      ["POST", "/api/v1/calendar/events/e1/respond", undefined],
+      ["POST", "/api/v1/calendar/events/e1/move", undefined],
+      ["POST", "/api/v1/calendar/events/e1_20261215/following", "k2"],
+      ["POST", "/api/v1/calendar/freebusy", undefined],
+    ]);
+    expect(calls[2]!.body).toEqual({ ...ref, response: "tentative" });
+  });
+});

@@ -23,6 +23,7 @@ export type OauthScope =
   | "email"
   | "calendar"
   | "calendar_personal"
+  | "calendar_full"
   | "calendar_read"
   | "analytics"
   | "analytics_pii"

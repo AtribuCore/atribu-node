@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [Unreleased]
+
+Minor: full Google Calendar access (`calendar_full`) and the calendar methods behind it. Additive only.
+
+### Added
+
+- **Full Google Calendar access — `OauthScope` value `calendar_full`.** `buildAuthorizeUrl({ provider: "calendar", scope: "calendar_full" })` connects a booking connection that also reaches the person's own calendars (Google `calendar.events`, `calendar.calendarlist.readonly`, `calendar.events.freebusy`, `calendar.settings.readonly`). The key gains `calendar.full`. Refused with `invalid_scope` until Atribu enables it and your app's `allowed_scopes` lists it. Without full access the new methods answer `403 calendar_scope_missing` (`err.code`), whose body names `required_scopes` and `connect_scope: "calendar_full"`.
+- **New `calendar` methods:** `listEvents` (text search `q`, window, `syncToken` change feed → `{ data, nextPageToken, nextSyncToken }`), `getEvent`, `quickAddEvent` (Idempotency-Key), `addAttendees` (merges, keeps answers; returns `added`), `respondToEvent`, `moveEvent`, `listInstances`, `updateFollowing` (splits a series; Idempotency-Key), `freeBusy`, `listCalendarList` (every calendar, `atribu_created` marked), `getCalendar`, `listColors`, `me` (primary calendar, time zone, settings, `full_access`, `missing_scopes`). Types `CalendarListEventsInput`, `CalendarEventsPage`, `CalendarEventRef`, `CalendarQuickAddInput`, `CalendarAddAttendeesInput`, `CalendarEventWithAdded`, `CalendarRespondInput`, `CalendarMoveEventInput`, `CalendarListInstancesInput`, `CalendarInstancesPage`, `CalendarUpdateFollowingInput`, `CalendarUpdateFollowingResult`, `CalendarFreeBusyInput`, `CalendarFreeBusyResult`, `CalendarListEntry`, `CalendarListAllInput`, `CalendarListPage`, `CalendarColor`, `CalendarColors`, `CalendarMe`, `CalendarEventAttendee`, `CalendarEventActor`, `CalendarEventColorId`, `CalendarEventVisibility`, `CalendarEventExtraInput`.
+- **`createEvent` / `updateEvent` inputs:** `recurrence`, `color_id`, `visibility`, `guests_can_modify`, `guests_can_invite_others`, `guests_can_see_other_guests`, attendee `optional`; `updateEvent` takes `conference: "google_meet"`. **`CalendarEvent`** gains the full event fields (`summary`, `description`, `location`, `created`, `all_day`, `attendees`, `organizer`, `creator`, `recurrence`, `recurring_event_id`, `original_start_time`, `color_id`, `transparency`, `visibility`, `event_type`, `reminders`, `extended_private`, `guests_can_*`), which the API now returns on create and update too.
+
 ## [5.2.0] - 2026-12-09
 
 Minor: one additive value on the hand-written `OauthScope` union (`calendar_personal`). No generated-type change.
