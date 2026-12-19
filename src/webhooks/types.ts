@@ -937,11 +937,16 @@ export interface EmailChannelHealthUpdatedEvent extends BaseEvent {
 }
 
 // ---------------------------------------------------------------------------
-// WhatsApp calling (ADR 0053). Under SIP interconnect Meta emits exactly two
-// call events (`call_created`, `terminate`) and exactly two statuses
-// (`FAILED`, `COMPLETED`). There is no RINGING / ACCEPTED / REJECTED and no
-// signal separating "the customer rejected" from "it never rang", so this
-// vocabulary deliberately invents none.
+// WhatsApp calling. The vocabulary depends on the number's calling mode:
+//
+// - SIP interconnect (ADR 0053, AI voice agent): exactly two call events
+//   (`call_created`, `terminate`) and two statuses (`FAILED`, `COMPLETED`).
+//   No RINGING / ACCEPTED / REJECTED, no SDP, and no signal separating "the
+//   customer rejected" from "it never rang" — none is invented.
+// - Graph API (a person answering in a browser or app): `connect` carries the
+//   SDP in `session` (the customer's OFFER on a user-initiated call, Meta's
+//   ANSWER on a business-initiated one), then `terminate`; a business-initiated
+//   call also reports `event: "status"` with RINGING / ACCEPTED / REJECTED.
 // ---------------------------------------------------------------------------
 
 /**
@@ -958,9 +963,12 @@ export interface WhatsAppCallStatusUpdatedEvent extends BaseEvent {
   provider: "whatsapp";
   data: {
     wa_call_id: string;
-    /** call_created | connect | terminate */
+    /** call_created | connect | terminate | status */
     event: string | null;
-    /** FAILED | COMPLETED — only sent on `terminate`. */
+    /**
+     * FAILED | COMPLETED on `terminate`; RINGING | ACCEPTED | REJECTED on
+     * `event: "status"` (Graph mode, business-initiated calls only).
+     */
     status: string | null;
     /** BUSINESS_INITIATED | USER_INITIATED */
     direction: string | null;
@@ -972,7 +980,28 @@ export interface WhatsAppCallStatusUpdatedEvent extends BaseEvent {
     end_time: string | number | null;
     /** Integer seconds. Present only when the call was picked up. */
     duration: number | null;
-    /** The raw Meta `calls[]` entry. */
+    /**
+     * Graph mode, `connect` only: the SDP to apply to your WebRTC peer.
+     * `sdp_type: "offer"` on a user-initiated call — answer it with
+     * `whatsapp.calling.callAction({ action: "pre_accept" | "accept" })`
+     * within Meta's ~30–60 s window; `"answer"` on a call you placed. `null`
+     * otherwise (and always under SIP mode). Absent on events from an Atribu
+     * that predates Graph-mode support.
+     *
+     * The SDP is delivered once and never stored: only the first delivery
+     * attempt carries `sdp`. A retry or replay carries `sdp_redacted: true`
+     * and `sdp_redacted_bytes` instead — the ring window has passed by then,
+     * so that event cannot answer the call.
+     */
+    session?: {
+      sdp_type?: string;
+      sdp?: string;
+      sdp_redacted?: true;
+      sdp_redacted_bytes?: number;
+    } | null;
+    /** Echo of the `biz_opaque_callback_data` you passed on connect/accept. */
+    biz_opaque_callback_data?: string | null;
+    /** The raw Meta `calls[]` (or, for `event: "status"`, `statuses[]`) entry. */
     raw: Record<string, unknown>;
   };
 }
@@ -999,6 +1028,13 @@ export interface WhatsAppCallPermissionUpdatedEvent extends BaseEvent {
     /** user_action | automatic — see the note above. */
     response_source: string | null;
     expiration_timestamp: string | number | null;
+    /** false for the 168 h temporary grant; true for a permanent one. */
+    is_permanent?: boolean | null;
+    /**
+     * The id of the request message this answers — or, for an automatic grant
+     * after the customer called, the id of the business's missed call.
+     */
+    context_id?: string | null;
     /** The raw Meta `call_permission_reply` object. */
     raw: Record<string, unknown>;
   };
@@ -1328,7 +1364,7 @@ export interface OutcomeRecordedEvent extends BaseEvent {
     profile_id: string;
     /** `gohighlevel` | `mercadopago` */
     provider: string;
-    /** `lead_created`, `appointment_booked`, `closed_won`, `payment_received`, … */
+    /** `lead_created`, `appointment_booked`, `closed_won`, `payment_received`, …; also `opportunity_stage_changed` and `opportunity_deleted` (#3051), delivered only to an app subscribed to them (`outcome_feed_types`). */
     outcome_type: string;
     occurred_at: string;
     /** When Atribu recorded it — a backfill records old outcomes late. */
@@ -1354,6 +1390,33 @@ export interface OutcomeRecordedEvent extends BaseEvent {
     } | null;
     contact_withheld: boolean;
     /**
+     * Where in the CRM the outcome came from (#3051): the opportunity, pipeline
+     * and stage. Present for every GoHighLevel opportunity outcome and for the
+     * `opportunity_stage_changed` / `opportunity_deleted` outcome types (opt-in per app); null
+     * for a contact-born lead, an appointment, a payment and a
+     * `lead_qualification` verdict. Keep one record per `opportunity_id`.
+     */
+    crm: {
+      /** The CRM's own opportunity id; stable across every move. */
+      opportunity_id: string;
+      /** `open` | `won` | `lost` | `abandoned`; null when unknown. */
+      status: string | null;
+      /** Null on `opportunity_deleted`. */
+      pipeline: { id: string; name: string | null } | null;
+      /** The line of business the profile paired `pipeline` with (`PATCH /api/v1/profile/crm-lines`); null when unpaired. */
+      line_key: string | null;
+      /** The stage moved INTO; null on `opportunity_deleted`. */
+      stage: {
+        id: string | null;
+        name: string | null;
+        /** The outcome the profile maps the stage to; null while unmapped / ignored / unknown. */
+        outcome_type: string | null;
+        mapping: "mapped" | "unmapped" | "ignored" | null;
+      } | null;
+      /** The stage before the move; null when unknown (created here, or recorded before April 2026). */
+      previous_stage: { id: string | null; name: string | null } | null;
+    } | null;
+    /**
      * `true` on a switch-on backlog `lead_qualification` event (decided before
      * the profile was switched on for qualification delivery). Store it; never
      * act on it as a new decision. Absent means live.
@@ -1372,6 +1435,12 @@ export interface OutcomeRecordedEvent extends BaseEvent {
       qualified_rule_id: string | null;
       rule_ids: string[];
     };
+    /**
+     * Only when the profile declares a Source of Record for this outcome type:
+     * `true` when the outcome came from it, `false` when it came from another
+     * system (stored, but not counted and never sent to the ad platforms).
+     */
+    source_of_record?: boolean;
   };
 }
 

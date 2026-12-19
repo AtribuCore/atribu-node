@@ -205,6 +205,17 @@ export type AttributionSettingsUpdateInput = NonNullable<
 export type AttributionSettingsUpdateResult =
   paths["/api/v1/profile/attribution-settings"]["patch"]["responses"][200]["content"]["application/json"]["data"];
 
+// #3043 — the Source of Record per Outcome type.
+export type SourceOfRecordSettings =
+  paths["/api/v1/profile/source-of-record"]["get"]["responses"][200]["content"]["application/json"]["data"];
+
+export type SourceOfRecordUpdateInput = NonNullable<
+  paths["/api/v1/profile/source-of-record"]["put"]["requestBody"]
+>["content"]["application/json"];
+
+export type SourceOfRecordUpdateResult =
+  paths["/api/v1/profile/source-of-record"]["put"]["responses"][200]["content"]["application/json"]["data"];
+
 // #2062 — the windows the profile's own first-ad-touch → first-payment lag calls for.
 export type AttributionWindowRecommendation =
   paths["/api/v1/profile/attribution-settings/recommendation"]["get"]["responses"][200]["content"]["application/json"]["data"];
@@ -229,6 +240,13 @@ export type GhlDepositFieldOptions =
   paths["/api/v1/profile/commission-settings/deposit-field"]["get"]["responses"][200]["content"]["application/json"]["data"];
 export type GhlDepositFieldEnsure =
   paths["/api/v1/profile/commission-settings/deposit-field"]["post"]["responses"][200]["content"]["application/json"]["data"];
+
+// #3052 — the pairing of CRM pipelines with the app's lines of business.
+export type CrmLines =
+  paths["/api/v1/profile/crm-lines"]["get"]["responses"][200]["content"]["application/json"]["data"];
+export type CrmLinesUpdateInput = NonNullable<
+  paths["/api/v1/profile/crm-lines"]["patch"]["requestBody"]
+>["content"]["application/json"];
 
 export class ProfileResource {
   constructor(private readonly http: HttpClientLike) {}
@@ -620,6 +638,40 @@ export class ProfileResource {
   }
 
   /**
+   * #3043 — per Outcome type, the ONE system whose reports count and are sent
+   * (a CRM connection or an app). A type that is absent has none: every system
+   * counts, as before. `not_counted` says how many recent outcomes the
+   * declaration keeps out of the numbers.
+   */
+  async sourceOfRecord(options: ReadExtras = {}): Promise<SourceOfRecordSettings> {
+    const res = await this.http.request<{ data: SourceOfRecordSettings }>({
+      method: "GET",
+      path: "/api/v1/profile/source-of-record",
+      signal: options.signal,
+    });
+    return res.data;
+  }
+
+  /**
+   * #3043 — sets (or, with `null`, clears) the Source of Record of the Outcome
+   * types named; others keep theirs. `{ kind: "app" }` without `app_id` names
+   * the calling app. A change queues one full replay (`replay_queued`).
+   */
+  async updateSourceOfRecord(
+    input: SourceOfRecordUpdateInput,
+    options: WriteExtras = {},
+  ): Promise<SourceOfRecordUpdateResult> {
+    const res = await this.http.request<{ data: SourceOfRecordUpdateResult }>({
+      method: "PUT",
+      path: "/api/v1/profile/source-of-record",
+      body: input,
+      idempotencyKey: options.idempotencyKey,
+      signal: options.signal,
+    });
+    return res.data;
+  }
+
+  /**
    * The profile's attribution WINDOWS: how many days/hours after a touch a
    * conversion still counts as attributed to it. Returns the table's own
    * defaults (30 / 24 / 90 / null) when the profile has no
@@ -694,6 +746,36 @@ export class ProfileResource {
     const res = await this.http.request<{ data: RevenueScopeUpdateResult }>({
       method: "PATCH",
       path: "/api/v1/profile/revenue-scope",
+      body: input,
+      idempotencyKey: options.idempotencyKey,
+      signal: options.signal,
+    });
+    return res.data;
+  }
+
+  /**
+   * #3052 — the profile's CRM pipelines and the line of business (the app's own
+   * key) each is paired with; `line: null` marks an unpaired pipeline.
+   * `outcome.recorded` carries the paired line as `data.crm.line_key`.
+   */
+  async crmLines(options: ReadExtras = {}): Promise<CrmLines> {
+    const res = await this.http.request<{ data: CrmLines }>({
+      method: "GET",
+      path: "/api/v1/profile/crm-lines",
+      signal: options.signal,
+    });
+    return res.data;
+  }
+
+  /**
+   * #3052 — pair (or, with `line_key: null`, clear) CRM pipelines with the app's
+   * lines. Pipelines left out keep their pairing; an unknown pipeline id refuses
+   * the whole request.
+   */
+  async updateCrmLines(input: CrmLinesUpdateInput, options: WriteExtras = {}): Promise<CrmLines> {
+    const res = await this.http.request<{ data: CrmLines }>({
+      method: "PATCH",
+      path: "/api/v1/profile/crm-lines",
       body: input,
       idempotencyKey: options.idempotencyKey,
       signal: options.signal,

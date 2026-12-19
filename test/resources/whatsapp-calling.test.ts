@@ -20,6 +20,9 @@ let lastGetUrl = "";
 let lastPostBody: unknown = null;
 
 let lastCredsUrl = "";
+let lastCallBody: unknown = null;
+let lastCallKey: string | null = null;
+let lastPermissionsUrl = "";
 
 const CREDS = {
   username: "16065177691",
@@ -29,6 +32,15 @@ const CREDS = {
 };
 
 const handlers = [
+  http.post(`${BASE}/api/v1/whatsapp/calling/calls`, async ({ request }) => {
+    lastCallBody = await request.json();
+    lastCallKey = request.headers.get("idempotency-key");
+    return HttpResponse.json({ data: { action: "connect", call_id: "wacid.NEW", success: true } });
+  }),
+  http.get(`${BASE}/api/v1/whatsapp/calling/permissions`, ({ request }) => {
+    lastPermissionsUrl = request.url;
+    return HttpResponse.json({ data: { permission: { status: "temporary" } } });
+  }),
   http.get(`${BASE}/api/v1/whatsapp/calling/sip-credentials`, ({ request }) => {
     lastCredsUrl = request.url;
     return HttpResponse.json({ data: CREDS });
@@ -108,5 +120,41 @@ describe("whatsapp.calling resource", () => {
     await newClient().whatsapp.calling.get(CONN, PHONE);
 
     expect(new URL(lastGetUrl).searchParams.has("include_sip_credentials")).toBe(false);
+  });
+
+  it("sends a call action with both ids and Meta's own field names", async () => {
+    const out = await newClient().whatsapp.calling.callAction(CONN, PHONE, {
+      action: "connect",
+      to: "56911112222",
+      session: { sdp_type: "offer", sdp: "v=0" },
+    });
+
+    expect(out).toEqual({ action: "connect", call_id: "wacid.NEW", success: true });
+    expect(lastCallBody).toEqual({
+      connection_id: CONN,
+      phone_number_id: PHONE,
+      action: "connect",
+      to: "56911112222",
+      session: { sdp_type: "offer", sdp: "v=0" },
+    });
+  });
+
+  it("reads call permissions by the customer's number", async () => {
+    const out = await newClient().whatsapp.calling.permissions(CONN, PHONE, { userWaId: "56911112222" });
+
+    expect(out).toEqual({ permission: { status: "temporary" } });
+    const url = new URL(lastPermissionsUrl);
+    expect(url.searchParams.get("user_wa_id")).toBe("56911112222");
+    expect(url.searchParams.has("recipient")).toBe(false);
+  });
+
+  it("sends the caller's Idempotency-Key on connect", async () => {
+    await newClient().whatsapp.calling.callAction(
+      CONN,
+      PHONE,
+      { action: "connect", to: "56911112222", session: { sdp_type: "offer", sdp: "v=0" } },
+      { idempotencyKey: "call-record-42" },
+    );
+    expect(lastCallKey).toBe("call-record-42");
   });
 });

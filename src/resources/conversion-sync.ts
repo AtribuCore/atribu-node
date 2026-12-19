@@ -47,6 +47,9 @@ export type ConversionSyncFeedOptions = FeedQuery & ReadExtras;
 export type ConversionSyncSetupLinkResponse =
   paths["/api/v1/conversion-sync/setup-links"]["get"]["responses"][200]["content"]["application/json"];
 
+export type ConversionSyncGhlRecoveredLeadsResponse =
+  paths["/api/v1/conversion-sync/ghl/recovered-leads"]["get"]["responses"][200]["content"]["application/json"];
+
 export type ConversionSyncTransparencyResponse =
   paths["/api/v1/conversion-sync/transparency"]["get"]["responses"][200]["content"]["application/json"];
 
@@ -470,6 +473,19 @@ export class ConversionSyncResource {
     return this.http.request<ConversionSyncTransparencyResponse>({
       method: "GET",
       path: "/api/v1/conversion-sync/transparency",
+      signal: options.signal,
+    });
+  }
+
+  /**
+   * #2976 — web leads lead recovery worked into GoHighLevel for this profile
+   * (last 30 days): on/off, grant, counts per state, latest rows. Names only
+   * with `customers:read`.
+   */
+  async ghlRecoveredLeads(options: ReadExtras = {}): Promise<ConversionSyncGhlRecoveredLeadsResponse> {
+    return this.http.request<ConversionSyncGhlRecoveredLeadsResponse>({
+      method: "GET",
+      path: "/api/v1/conversion-sync/ghl/recovered-leads",
       signal: options.signal,
     });
   }

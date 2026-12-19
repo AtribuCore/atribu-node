@@ -30,6 +30,8 @@ export interface CalendarEventDateTimeInput {
 export interface CalendarAttendeeInput {
   email: string;
   display_name?: string;
+  /** An optional guest (Google `optional`). */
+  optional?: boolean;
 }
 
 /** Whether Google emails attendees about the change. */
@@ -52,14 +54,38 @@ export interface CalendarEventRemindersInput {
   overrides?: Array<{ method: "popup" | "email"; minutes: number }>;
 }
 
+/** Google's event color ids, `"1"`..`"11"`: see {@link CalendarResource.listColors}. */
+export type CalendarEventColorId = "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "10" | "11";
+
+export type CalendarEventVisibility = "default" | "public" | "private" | "confidential";
+
+/** Fields create and update share beyond the booking basics. */
+export interface CalendarEventExtraInput {
+  /**
+   * RFC 5545 lines, each starting `RRULE:`, `EXRULE:`, `RDATE` or `EXDATE` (max 20),
+   * e.g. `["RRULE:FREQ=WEEKLY;BYDAY=MO;COUNT=10"]`. A recurring timed event needs
+   * `start.time_zone` and `end.time_zone`.
+   */
+  recurrence?: string[];
+  color_id?: CalendarEventColorId;
+  visibility?: CalendarEventVisibility;
+  guests_can_modify?: boolean;
+  guests_can_invite_others?: boolean;
+  guests_can_see_other_guests?: boolean;
+}
+
 /**
  * Body for `POST /api/v1/calendar/events`. `start`/`end` are required.
  * `extended_private` round-trips back on the inbound `calendar.event.changed`
  * fan-out — tag your own link id (e.g. `vitrina_appointment_id`) here.
  */
-export interface CalendarCreateEventInput {
+export interface CalendarCreateEventInput extends CalendarEventExtraInput {
   connection_id: string;
-  /** The Atribu booking calendar to create the event on (required). */
+  /**
+   * The calendar to create the event on (required): an Atribu booking calendar,
+   * or, with full calendar access (`calendar_full`), any calendar the person can
+   * edit, `"primary"` included.
+   */
   calendar_id: string;
   summary?: string;
   description?: string;
@@ -85,9 +111,9 @@ export interface CalendarCreateEventInput {
  * events.patch). Identical to create, but `start`/`end` are optional; only the
  * supplied fields change.
  */
-export interface CalendarUpdateEventInput {
+export interface CalendarUpdateEventInput extends CalendarEventExtraInput {
   connection_id: string;
-  /** The Atribu booking calendar the event lives on (required). */
+  /** The calendar the event lives on (required); any calendar under full access. */
   calendar_id: string;
   summary?: string;
   description?: string;
@@ -100,6 +126,8 @@ export interface CalendarUpdateEventInput {
   transparency?: CalendarEventTransparency;
   /** Replaces the event's reminders as a whole. */
   reminders?: CalendarEventRemindersInput;
+  /** Add a Google Meet room to an event that has none (read it back as `hangout_link`). */
+  conference?: "google_meet";
 }
 
 /** The `start`/`end` shape on a returned event (always all-keys-present, nullable). */
@@ -127,6 +155,49 @@ export interface CalendarEvent {
   updated: string | null;
   start: CalendarEventDateTime | null;
   end: CalendarEventDateTime | null;
+  summary: string | null;
+  description: string | null;
+  location: string | null;
+  created: string | null;
+  all_day: boolean;
+  attendees: CalendarEventAttendee[];
+  organizer: CalendarEventActor | null;
+  creator: CalendarEventActor | null;
+  /** RRULE/EXDATE lines on a series master; null on a single event or an occurrence. */
+  recurrence: string[] | null;
+  /** On an occurrence: the series master's id. */
+  recurring_event_id: string | null;
+  /** On an occurrence: where it would start had it not been moved. */
+  original_start_time: CalendarEventDateTime | null;
+  color_id: string | null;
+  transparency: CalendarEventTransparency;
+  visibility: string;
+  /** Google's `eventType`: `default`, `birthday`, `focusTime`, `outOfOffice`, `workingLocation`, `fromGmail`. */
+  event_type: string;
+  reminders: { use_default: boolean; overrides: Array<{ method: string; minutes: number }> } | null;
+  extended_private: Record<string, string>;
+  guests_can_modify: boolean;
+  guests_can_invite_others: boolean;
+  guests_can_see_other_guests: boolean;
+}
+
+export interface CalendarEventAttendee {
+  email: string;
+  display_name: string | null;
+  /** `needsAction`, `accepted`, `declined`, `tentative`. */
+  response_status: string | null;
+  organizer: boolean;
+  /** True for the connected Google account. */
+  self: boolean;
+  optional: boolean;
+  resource: boolean;
+  comment: string | null;
+}
+
+export interface CalendarEventActor {
+  email: string | null;
+  display_name: string | null;
+  self: boolean;
 }
 
 /** The unwrapped `data` from a successful DELETE. */
@@ -142,7 +213,7 @@ export interface CalendarMutationOptions {
 
 export interface CalendarDeleteOptions {
   connectionId: string;
-  /** The Atribu booking calendar the event lives on (required). */
+  /** The calendar the event lives on (required); any calendar under full access. */
   calendarId: string;
   sendUpdates?: CalendarSendUpdates;
   idempotencyKey?: string;
@@ -212,6 +283,210 @@ export type CalendarIntentionResult =
   | { status: "confirmed"; intention_id: string; event: CalendarIntentionEvent }
   | { status: "rejected"; intention_id: string; reason: string }
   | { status: "uncertain"; intention_id: string; event_id: string | null; reason: string };
+
+// ---------------------------------------------------------------------------
+// Full calendar access (connect scope `calendar_full`, key scope `calendar.full`)
+// ---------------------------------------------------------------------------
+
+/** Query for {@link CalendarResource.listEvents}. */
+export interface CalendarListEventsInput {
+  connectionId: string;
+  calendarId: string;
+  /** Free-text search over summary, description, location, attendees. Not with `syncToken`. */
+  q?: string;
+  timeMin?: string;
+  timeMax?: string;
+  /** Only events changed since (RFC 3339). Not with `syncToken`. */
+  updatedMin?: string;
+  /**
+   * The change feed: the `nextSyncToken` of an earlier full listing. Returns only
+   * what changed since, cancelled events included. Not with `q`, `timeMin`,
+   * `timeMax`, `updatedMin`, `orderBy`, `icalUid` or `extendedPrivate`. An
+   * expired token answers 410: list again from scratch.
+   */
+  syncToken?: string;
+  pageToken?: string;
+  /** 1–2500, default 250. */
+  limit?: number;
+  /** Expand recurring events into occurrences (default true). */
+  singleEvents?: boolean;
+  /** `start_time` needs `singleEvents`. */
+  orderBy?: "start_time" | "updated";
+  showDeleted?: boolean;
+  timeZone?: string;
+  icalUid?: string;
+  /** Match events by private extended properties, e.g. `{ vitrina_appointment_id: "123" }`. */
+  extendedPrivate?: Record<string, string>;
+  signal?: AbortSignal;
+}
+
+export interface CalendarEventsPage {
+  data: CalendarEvent[];
+  nextPageToken: string | null;
+  /** Set on the last page of a listing; pass it back as `syncToken`. */
+  nextSyncToken: string | null;
+}
+
+export interface CalendarEventRef {
+  connectionId: string;
+  calendarId: string;
+  signal?: AbortSignal;
+}
+
+export interface CalendarQuickAddInput {
+  connection_id: string;
+  calendar_id: string;
+  /** One sentence, read by Google in the calendar's language and time zone. */
+  text: string;
+  send_updates?: CalendarSendUpdates;
+}
+
+export interface CalendarAddAttendeesInput {
+  connection_id: string;
+  calendar_id: string;
+  attendees: CalendarAttendeeInput[];
+  send_updates?: CalendarSendUpdates;
+}
+
+export type CalendarEventWithAdded = CalendarEvent & {
+  /** The emails actually added (already-present guests are kept as they were). */
+  added: string[];
+};
+
+export interface CalendarRespondInput {
+  connection_id: string;
+  calendar_id: string;
+  response: "accepted" | "declined" | "tentative";
+  comment?: string;
+  send_updates?: CalendarSendUpdates;
+}
+
+export interface CalendarMoveEventInput {
+  connection_id: string;
+  calendar_id: string;
+  destination_calendar_id: string;
+  send_updates?: CalendarSendUpdates;
+}
+
+export interface CalendarListInstancesInput extends CalendarEventRef {
+  timeMin?: string;
+  timeMax?: string;
+  pageToken?: string;
+  limit?: number;
+  showDeleted?: boolean;
+  timeZone?: string;
+}
+
+export interface CalendarInstancesPage {
+  data: CalendarEvent[];
+  nextPageToken: string | null;
+}
+
+/** Body for {@link CalendarResource.updateFollowing}: the fields the new series takes. */
+export interface CalendarUpdateFollowingInput extends CalendarEventExtraInput {
+  connection_id: string;
+  calendar_id: string;
+  summary?: string;
+  description?: string;
+  location?: string;
+  /** `start` and `end` change together. */
+  start?: CalendarEventDateTimeInput;
+  end?: CalendarEventDateTimeInput;
+  attendees?: CalendarAttendeeInput[];
+  extended_private?: Record<string, string>;
+  transparency?: CalendarEventTransparency;
+  reminders?: CalendarEventRemindersInput;
+  send_updates?: CalendarSendUpdates;
+}
+
+export interface CalendarUpdateFollowingResult {
+  /** The original series, now ending before the chosen occurrence; null when it was the first. */
+  previous_series: CalendarEvent | null;
+  following_series: CalendarEvent;
+}
+
+export interface CalendarFreeBusyInput {
+  connection_id: string;
+  /** 1–50 calendar ids or email addresses (other people's too). */
+  calendar_ids: string[];
+  time_min: string;
+  time_max: string;
+  time_zone?: string;
+}
+
+export interface CalendarFreeBusyResult {
+  time_min: string;
+  time_max: string;
+  /** True when no calendar is busy and none answered an error. */
+  is_free: boolean;
+  calendars: Array<{
+    calendar_id: string;
+    busy: Array<{ start: string; end: string }>;
+    /** Google's reasons, e.g. `notFound`, `internalError`. */
+    errors: string[];
+  }>;
+}
+
+/** One calendar in the person's calendar list. */
+export interface CalendarListEntry {
+  id: string;
+  summary: string;
+  summary_override: string | null;
+  description: string | null;
+  time_zone: string | null;
+  primary: boolean;
+  /** `freeBusyReader`, `reader`, `writer`, `owner`. */
+  access_role: string | null;
+  background_color: string | null;
+  foreground_color: string | null;
+  color_id: string | null;
+  /** True for an Atribu booking calendar of this connection. */
+  atribu_created: boolean;
+}
+
+export interface CalendarListAllInput {
+  connectionId: string;
+  pageToken?: string;
+  /** 1–250. */
+  limit?: number;
+  minAccessRole?: "freeBusyReader" | "reader" | "writer" | "owner";
+  signal?: AbortSignal;
+}
+
+export interface CalendarListPage {
+  data: CalendarListEntry[];
+  nextPageToken: string | null;
+}
+
+export interface CalendarColor {
+  id: string;
+  background: string;
+  foreground: string;
+}
+
+export interface CalendarColors {
+  updated: string | null;
+  /** What an event's `color_id` means. */
+  event: CalendarColor[];
+  calendar: CalendarColor[];
+}
+
+/** {@link CalendarResource.me}: who the connection is, and whether full access is on. */
+export interface CalendarMe {
+  connection_id: string;
+  /** The connected Google account (the primary calendar's id); null without full access. */
+  email: string | null;
+  time_zone: string | null;
+  primary_calendar: CalendarListEntry | null;
+  /** The person's calendar settings (`timezone`, `weekStart`, `defaultEventLength`, …). */
+  settings: Record<string, string> | null;
+  full_access: boolean;
+  /** Key scope and Google scopes still missing for full access; empty when on. */
+  missing_scopes: string[];
+  /** The connect scope that adds them: `"calendar_full"`. */
+  connect_scope_for_full_access: string;
+  granted_google_scopes: string[];
+}
 
 interface DataEnvelope<T> {
   data: T;
@@ -422,5 +697,208 @@ export class CalendarResource {
       idempotencyKey: opts.idempotencyKey,
       signal: opts.signal,
     });
+  }
+  // -------------------------------------------------------------------------
+  // Full calendar access. On a calendar Atribu did not create these need the
+  // `calendar_full` connect (key scope `calendar.full` + the Google grant);
+  // otherwise 403 `calendar_scope_missing`, whose `connect_scope` says what to
+  // re-consent with.
+  // -------------------------------------------------------------------------
+
+  /** List or search events, or read the change feed with `syncToken`. */
+  async listEvents(input: CalendarListEventsInput): Promise<CalendarEventsPage> {
+    const params = new URLSearchParams({ connection_id: input.connectionId, calendar_id: input.calendarId });
+    const set = (k: string, v: string | number | boolean | undefined) => {
+      if (v !== undefined) params.set(k, String(v));
+    };
+    set("q", input.q);
+    set("time_min", input.timeMin);
+    set("time_max", input.timeMax);
+    set("updated_min", input.updatedMin);
+    set("sync_token", input.syncToken);
+    set("page_token", input.pageToken);
+    set("limit", input.limit);
+    set("single_events", input.singleEvents);
+    set("order_by", input.orderBy);
+    set("show_deleted", input.showDeleted);
+    set("time_zone", input.timeZone);
+    set("ical_uid", input.icalUid);
+    for (const [k, v] of Object.entries(input.extendedPrivate ?? {})) params.append("extended_private", `${k}=${v}`);
+    const res = await this.http.request<{
+      data: CalendarEvent[];
+      next_page_token: string | null;
+      next_sync_token: string | null;
+    }>({ method: "GET", path: `/api/v1/calendar/events?${params.toString()}`, signal: input.signal });
+    return { data: res.data, nextPageToken: res.next_page_token ?? null, nextSyncToken: res.next_sync_token ?? null };
+  }
+
+  /** One event by id (an occurrence id works too). */
+  async getEvent(eventId: string, ref: CalendarEventRef): Promise<CalendarEvent> {
+    const params = new URLSearchParams({ connection_id: ref.connectionId, calendar_id: ref.calendarId });
+    const res = await this.http.request<DataEnvelope<CalendarEvent>>({
+      method: "GET",
+      path: `/api/v1/calendar/events/${encodeURIComponent(eventId)}?${params.toString()}`,
+      signal: ref.signal,
+    });
+    return res.data;
+  }
+
+  /** Create an event from one sentence (Google quick add). Pass `idempotencyKey` to make retries safe. */
+  async quickAddEvent(input: CalendarQuickAddInput, opts: CalendarMutationOptions = {}): Promise<CalendarEvent> {
+    const res = await this.http.request<DataEnvelope<CalendarEvent>>({
+      method: "POST",
+      path: "/api/v1/calendar/events/quick-add",
+      body: input,
+      idempotencyKey: opts.idempotencyKey,
+      signal: opts.signal,
+    });
+    return res.data;
+  }
+
+  /** Add guests, keeping every existing guest and their answer. Nobody new: nothing written. */
+  async addAttendees(
+    eventId: string,
+    input: CalendarAddAttendeesInput,
+    opts: CalendarMutationOptions = {},
+  ): Promise<CalendarEventWithAdded> {
+    const res = await this.http.request<DataEnvelope<CalendarEventWithAdded>>({
+      method: "POST",
+      path: `/api/v1/calendar/events/${encodeURIComponent(eventId)}/attendees`,
+      body: input,
+      signal: opts.signal,
+    });
+    return res.data;
+  }
+
+  /** Accept, decline or tentatively accept an invitation as the connected account. */
+  async respondToEvent(
+    eventId: string,
+    input: CalendarRespondInput,
+    opts: CalendarMutationOptions = {},
+  ): Promise<CalendarEvent> {
+    const res = await this.http.request<DataEnvelope<CalendarEvent>>({
+      method: "POST",
+      path: `/api/v1/calendar/events/${encodeURIComponent(eventId)}/respond`,
+      body: input,
+      signal: opts.signal,
+    });
+    return res.data;
+  }
+
+  /** Move an event to another calendar (keeps its id). Always needs full access. */
+  async moveEvent(
+    eventId: string,
+    input: CalendarMoveEventInput,
+    opts: CalendarMutationOptions = {},
+  ): Promise<CalendarEvent> {
+    const res = await this.http.request<DataEnvelope<CalendarEvent>>({
+      method: "POST",
+      path: `/api/v1/calendar/events/${encodeURIComponent(eventId)}/move`,
+      body: input,
+      signal: opts.signal,
+    });
+    return res.data;
+  }
+
+  /** The occurrences of a recurring event. Update one with `updateEvent(occurrence.id, …)`. */
+  async listInstances(eventId: string, input: CalendarListInstancesInput): Promise<CalendarInstancesPage> {
+    const params = new URLSearchParams({ connection_id: input.connectionId, calendar_id: input.calendarId });
+    if (input.timeMin) params.set("time_min", input.timeMin);
+    if (input.timeMax) params.set("time_max", input.timeMax);
+    if (input.pageToken) params.set("page_token", input.pageToken);
+    if (input.limit !== undefined) params.set("limit", String(input.limit));
+    if (input.showDeleted !== undefined) params.set("show_deleted", String(input.showDeleted));
+    if (input.timeZone) params.set("time_zone", input.timeZone);
+    const res = await this.http.request<{ data: CalendarEvent[]; next_page_token: string | null }>({
+      method: "GET",
+      path: `/api/v1/calendar/events/${encodeURIComponent(eventId)}/instances?${params.toString()}`,
+      signal: input.signal,
+    });
+    return { data: res.data, nextPageToken: res.next_page_token ?? null };
+  }
+
+  /**
+   * Change this and the following occurrences: splits the series at the given
+   * occurrence id, the way Google Calendar does. Pass `idempotencyKey` so a retry
+   * never splits twice.
+   */
+  async updateFollowing(
+    occurrenceId: string,
+    input: CalendarUpdateFollowingInput,
+    opts: CalendarMutationOptions = {},
+  ): Promise<CalendarUpdateFollowingResult> {
+    const res = await this.http.request<DataEnvelope<CalendarUpdateFollowingResult>>({
+      method: "POST",
+      path: `/api/v1/calendar/events/${encodeURIComponent(occurrenceId)}/following`,
+      body: input,
+      idempotencyKey: opts.idempotencyKey,
+      signal: opts.signal,
+    });
+    return res.data;
+  }
+
+  /** Google free/busy across up to 50 calendars (other people's too). */
+  async freeBusy(input: CalendarFreeBusyInput, opts: CalendarListOptions = {}): Promise<CalendarFreeBusyResult> {
+    const res = await this.http.request<DataEnvelope<CalendarFreeBusyResult>>({
+      method: "POST",
+      path: "/api/v1/calendar/freebusy",
+      body: input,
+      signal: opts.signal,
+      retryable: true,
+    });
+    return res.data;
+  }
+
+  /**
+   * Every calendar in the person's calendar list (not only Atribu's; those are
+   * marked `atribu_created`). `listCalendars` still lists only Atribu's.
+   */
+  async listCalendarList(input: CalendarListAllInput): Promise<CalendarListPage> {
+    const params = new URLSearchParams({ connection_id: input.connectionId });
+    if (input.pageToken) params.set("page_token", input.pageToken);
+    if (input.limit !== undefined) params.set("limit", String(input.limit));
+    if (input.minAccessRole) params.set("min_access_role", input.minAccessRole);
+    const res = await this.http.request<{ data: CalendarListEntry[]; next_page_token: string | null }>({
+      method: "GET",
+      path: `/api/v1/calendar/calendar-list?${params.toString()}`,
+      signal: input.signal,
+    });
+    return { data: res.data, nextPageToken: res.next_page_token ?? null };
+  }
+
+  /** One calendar's details (`"primary"` works). Atribu calendars on any grant. */
+  async getCalendar(calendarId: string, connectionId: string, opts: CalendarListOptions = {}): Promise<CalendarListEntry> {
+    const params = new URLSearchParams({ connection_id: connectionId });
+    const res = await this.http.request<DataEnvelope<CalendarListEntry>>({
+      method: "GET",
+      path: `/api/v1/calendar/calendar-list/${encodeURIComponent(calendarId)}?${params.toString()}`,
+      signal: opts.signal,
+    });
+    return res.data;
+  }
+
+  /** Google's color palette: what `color_id` means. Any grant. */
+  async listColors(connectionId: string, opts: CalendarListOptions = {}): Promise<CalendarColors> {
+    const params = new URLSearchParams({ connection_id: connectionId });
+    const res = await this.http.request<DataEnvelope<CalendarColors>>({
+      method: "GET",
+      path: `/api/v1/calendar/colors?${params.toString()}`,
+      signal: opts.signal,
+    });
+    return res.data;
+  }
+
+  /**
+   * The connected account: primary calendar, time zone, settings, and whether
+   * full access is on (`full_access`, `missing_scopes`). Any grant.
+   */
+  async me(connectionId: string, opts: CalendarListOptions = {}): Promise<CalendarMe> {
+    const params = new URLSearchParams({ connection_id: connectionId });
+    const res = await this.http.request<DataEnvelope<CalendarMe>>({
+      method: "GET",
+      path: `/api/v1/calendar/me?${params.toString()}`,
+      signal: opts.signal,
+    });
+    return res.data;
   }
 }

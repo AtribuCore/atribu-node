@@ -5849,6 +5849,684 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/exports/rules/ensure": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ensure a conversion-export rule exists
+         * @description Create the rule «outcome type → Meta event» only when nothing on the profile already covers it. Made for an app that reports a business's sales into a profile it does not own (a linked profile), so a sale reaches the owner's ad platforms once and the owner's own rules are never duplicated or rewritten.
+         *
+         *     The first case that applies answers, and only the last one writes:
+         *
+         *     1. `exists` (200): a rule on that outcome type exists, enabled or not. The owner's choice stands.
+         *     2. `declined_by_owner` (200): a rule this app created on that outcome type was archived. It is never created again.
+         *     3. `event_taken` (200): another enabled rule already sends `event_name` to Meta, from another outcome type or a CRM stage. A second one would send one sale twice.
+         *     4. `created` (201): the rule is created, enabled and sending to Meta from now on (no history). It records `created_by_app_id`, and the owner sees and edits it like any other rule.
+         *
+         *     An app may ensure an outcome type it is the Source of Record for (`PUT /api/v1/profile/source-of-record`), or a type nobody else reports: no Source of Record declared for it, and no outcome of that type in the last 180 days written by anyone but the app. A rule created that way also never sends a GoHighLevel outcome (`source_config.exclude_external_sources: ["gohighlevel"]`), so a CRM stage that starts reporting the type later is not sent beside the app's. Otherwise the call answers 409 `invalid_state` with a message starting `source_of_record_required:` that names the declaration or the source that reported the type, and writes nothing. With no enabled Meta destination on the profile, 409 `invalid_state` starting `destination_not_configured:`. Repeated and concurrent calls never create two rules.
+         *
+         *     `dry_run: true` creates the rule with its Meta lane in dry run: rehearse, read what it would send, then `POST /api/v1/exports/rules/go-live`.
+         *
+         *     Accepts `exports:write`, or `export_rules:ensure` (what a linked app holds once its link has linked sales turned on; off by default). A linked app may ensure only the outcome types it reports.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["ExportRuleEnsureRequest"];
+                };
+            };
+            responses: {
+                /** @description Something already covers it; nothing was written */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: {
+                                /** @enum {string} */
+                                result: "exists" | "declined_by_owner" | "event_taken";
+                                rule: components["schemas"]["ExportRule"];
+                                /** @description Whether a standard export pass was queued so this change takes effect now rather than at the next hourly sweep. It says a pass was ASKED FOR — never that anything shipped. */
+                                replay_queued: boolean;
+                                /** @description Why the export pass could not be queued. Null when it was. The write itself succeeded either way. */
+                                replay_error: string | null;
+                            };
+                            meta: {
+                                /** @example uuid */
+                                profile_id: string;
+                            };
+                        };
+                    };
+                };
+                /** @description The rule was created */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: {
+                                /** @enum {string} */
+                                result: "created";
+                                rule: components["schemas"]["ExportRule"];
+                                /** @description Whether a standard export pass was queued so this change takes effect now rather than at the next hourly sweep. It says a pass was ASKED FOR — never that anything shipped. */
+                                replay_queued: boolean;
+                                /** @description Why the export pass could not be queued. Null when it was. The write itself succeeded either way. */
+                                replay_error: string | null;
+                            };
+                            meta: {
+                                /** @example uuid */
+                                profile_id: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Unauthorized */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example invalid_parameter */
+                                code: string;
+                                message: string;
+                                status: number;
+                                request_id: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Missing the exports:write scope */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example invalid_parameter */
+                                code: string;
+                                message: string;
+                                status: number;
+                                request_id: string;
+                            };
+                        };
+                    };
+                };
+                /** @description `invalid_state`: `source_of_record_required:` (declare the app the Source of Record for the type first) or `destination_not_configured:` (no enabled Meta destination). Nothing was written. */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example invalid_parameter */
+                                code: string;
+                                message: string;
+                                status: number;
+                                request_id: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Invalid body */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example invalid_parameter */
+                                code: string;
+                                message: string;
+                                status: number;
+                                request_id: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Rate limited */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example invalid_parameter */
+                                code: string;
+                                message: string;
+                                status: number;
+                                request_id: string;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/exports/rules/go-live": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Take an app's rules out of Meta dry run, keeping their window
+         * @description For rules an app created through `POST /api/v1/exports/rules/ensure` with `dry_run: true`. In one transaction, each rule's Meta lane leaves dry run, the rule keeps the start it was created with (`export_from`, i.e. its `backfill_days` window), and every conversion its dry run recorded is re-opened once, so the next export pass sends it. Meta refuses events older than 7 days, so a recorded conversion that is older than that when the pass runs is not sent. Go-live soon after the rehearsal review. A rule already live answers `already_live` and nothing is written.
+         *
+         *     All or nothing: one id that is unknown (404), of another app (403 `rule_of_another_app:`), not created by an app (409 `not_app_rule:`), archived (409 `rule_archived:`) or turned off (409 `rule_disabled:`) refuses the whole call. An app key may take live only the rules its key created; a person or workspace key of the profile may take any app rule live.
+         *
+         *     **It never sends an e-mail.** `agency_notice.state` is `pending` when the profile has an agency (a delegated grant, or the workspace that approved the app's link) that has not been told; telling it is a separate call, `POST /api/v1/exports/rules/agency-notice`.
+         *
+         *     Accepts `exports:write`, or `export_rules:ensure` (a linked app with linked sales on).
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["ExportRuleIdsRequest"];
+                };
+            };
+            responses: {
+                /** @description One result per rule, in request order */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: {
+                                results: {
+                                    rule_id: string;
+                                    /** @enum {string} */
+                                    result: "went_live" | "already_live";
+                                    /** @description Recorded dry-run conversions re-opened for sending. */
+                                    reopened: number;
+                                    /** @description Of `reopened`, those whose event is still inside Meta's 7-day event age now. */
+                                    reopened_within_meta_window: number;
+                                    /** @description The rule's start, unchanged by go-live. */
+                                    export_from: string;
+                                }[];
+                                agency_notice: {
+                                    /** @enum {string} */
+                                    state: "pending" | "no_agency" | "not_needed";
+                                    agency_workspaces: number;
+                                };
+                                /** @description Whether a standard export pass was queued so this change takes effect now rather than at the next hourly sweep. It says a pass was ASKED FOR — never that anything shipped. */
+                                replay_queued: boolean;
+                                /** @description Why the export pass could not be queued. Null when it was. The write itself succeeded either way. */
+                                replay_error: string | null;
+                            };
+                            meta: {
+                                /** @example uuid */
+                                profile_id: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Unauthorized */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example invalid_parameter */
+                                code: string;
+                                message: string;
+                                status: number;
+                                request_id: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Missing the exports:write scope */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example invalid_parameter */
+                                code: string;
+                                message: string;
+                                status: number;
+                                request_id: string;
+                            };
+                        };
+                    };
+                };
+                /** @description A rule id is not on this profile */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example invalid_parameter */
+                                code: string;
+                                message: string;
+                                status: number;
+                                request_id: string;
+                            };
+                        };
+                    };
+                };
+                /** @description `invalid_state`: `not_app_rule:`, `rule_archived:` or `rule_disabled:`. Nothing was written. */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example invalid_parameter */
+                                code: string;
+                                message: string;
+                                status: number;
+                                request_id: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Invalid body */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example invalid_parameter */
+                                code: string;
+                                message: string;
+                                status: number;
+                                request_id: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Rate limited */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example invalid_parameter */
+                                code: string;
+                                message: string;
+                                status: number;
+                                request_id: string;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/exports/rules/agency-notice": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Tell the profile's agency that an app's rules went live
+         * @description The separate, explicit step after `POST /api/v1/exports/rules/go-live`: one e-mail (Spanish, informative, nobody approves) to the owners of each agency workspace of the profile (a workspace holding delegated access to it, or the workspace that approved the app's link), naming the rules that went live, what they send and where to turn them off. Once per rule: a rule the agency was already told about answers 409 `agency_notice_already_sent:` and nothing is sent. The rules must be app rules, live (409 `rule_in_dry_run:` otherwise), not archived and turned on.
+         *
+         *     `state`: `sent`, `no_agency` (nothing to tell), `email_not_configured`, `no_recipient`, `suppressed` (the workspace is never mailed) or `send_failed`.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["ExportRuleIdsRequest"];
+                };
+            };
+            responses: {
+                /** @description What happened to the notice */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: {
+                                agency_notice: {
+                                    /** @enum {string} */
+                                    state: "sent" | "no_agency" | "email_not_configured" | "no_recipient" | "suppressed" | "send_failed";
+                                    agency_workspaces: number;
+                                    /** @description Agency workspaces whose owners were e-mailed. */
+                                    sent_to: number;
+                                };
+                            };
+                            meta: {
+                                /** @example uuid */
+                                profile_id: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Unauthorized */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example invalid_parameter */
+                                code: string;
+                                message: string;
+                                status: number;
+                                request_id: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Missing the exports:write scope */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example invalid_parameter */
+                                code: string;
+                                message: string;
+                                status: number;
+                                request_id: string;
+                            };
+                        };
+                    };
+                };
+                /** @description A rule id is not on this profile */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example invalid_parameter */
+                                code: string;
+                                message: string;
+                                status: number;
+                                request_id: string;
+                            };
+                        };
+                    };
+                };
+                /** @description `invalid_state`: `agency_notice_already_sent:`, `rule_in_dry_run:`, `not_app_rule:`, `rule_archived:` or `rule_disabled:`. Nothing was sent. */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example invalid_parameter */
+                                code: string;
+                                message: string;
+                                status: number;
+                                request_id: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Invalid body */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example invalid_parameter */
+                                code: string;
+                                message: string;
+                                status: number;
+                                request_id: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Rate limited */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example invalid_parameter */
+                                code: string;
+                                message: string;
+                                status: number;
+                                request_id: string;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/exports/rules/{id}/dry-run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List what a rule's Meta dry run recorded
+         * @description The conversions a rule in Meta dry run would have sent, newest recording first, each as the event Meta would receive MINUS every identifier: `user_data` is reduced to the list of its keys (`match_keys`), and the client IP and user agent are never returned. Counts per day and the held conversions by reason are `GET /api/v1/exports/rules/{id}/verdicts`.
+         *
+         *     Keyset pagination: pass `pagination.cursor` back as `?cursor=`. `meta.rule.in_dry_run` says whether the rule is still in dry run.
+         *
+         *     Accepts `exports:read`, or `export_rules:read` (a linked app with linked sales on).
+         */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description 1-100, default 50. */
+                    limit?: string;
+                    /** @description Opaque keyset cursor from a previous page. */
+                    cursor?: string;
+                };
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description One page of recorded conversions */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: {
+                                export_id: string;
+                                outcome_event_id: string | null;
+                                recorded_at: string;
+                                event_time: string | null;
+                                event_name: string | null;
+                                /** @enum {string|null} */
+                                lane: "website" | "business_messaging" | null;
+                                /** @description The amount Meta would receive, as a decimal string (the API's money form). */
+                                value: string | null;
+                                currency: string | null;
+                                match_keys: string[];
+                                /** @description The event as Meta would receive it: `event_name`, `event_time`, `event_id`, `action_source`, `messaging_channel`, `event_source_url`, `custom_data`, and `user_data_keys` in place of `user_data`. */
+                                payload: {
+                                    [key: string]: unknown;
+                                } | null;
+                            }[];
+                            pagination: {
+                                has_next: boolean;
+                                cursor?: string;
+                            };
+                            meta: {
+                                /** @example uuid */
+                                profile_id: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Unauthorized */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example invalid_parameter */
+                                code: string;
+                                message: string;
+                                status: number;
+                                request_id: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Missing the exports:read scope */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example invalid_parameter */
+                                code: string;
+                                message: string;
+                                status: number;
+                                request_id: string;
+                            };
+                        };
+                    };
+                };
+                /** @description No such rule on this profile */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example invalid_parameter */
+                                code: string;
+                                message: string;
+                                status: number;
+                                request_id: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Bad limit or cursor */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example invalid_parameter */
+                                code: string;
+                                message: string;
+                                status: number;
+                                request_id: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Rate limited */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example invalid_parameter */
+                                code: string;
+                                message: string;
+                                status: number;
+                                request_id: string;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/exports/rules/booking-calendars": {
         parameters: {
             query?: never;
@@ -6574,7 +7252,7 @@ export interface paths {
                          * @description REQUIRED for a `conversion_definition` rule: the `conversion_definitions` id it maps.
                          */
                         source_ref_id?: string | null;
-                        /** @description Pipeline rule: a `stage_entered` rule fires on entering `to_stage` (required); an optional `from_stage` narrows it to entering FROM that stage, which must be another stage of the same pipeline (422 otherwise). A `stage_exited` rule fires on leaving `from_stage` (required); an optional `to_stage` narrows it to leaving towards that stage. `fixed_value` + `fixed_currency` on a `fixed_value` rule. `closed_won_requires_payment` (boolean, default `true`): `false` lets this rule's `closed_won` events ship to Meta and Google without a confirmed `payment_received` of the same customer. Booking filter, on a rule over a booking conversion (`appointment_booked`, `slot_selected`) or its attendance (`appointment_attended`, `appointment_no_show` — filtered on the appointment's own calendar and source; a pipeline-stage `showed` / `no_show` carries no calendar, so `calendar_ids` holds it): `calendar_ids` (string[], GHL calendar ids — or a vanity-link calendar slug — from `GET /api/v1/exports/rules/booking-calendars`) sends only bookings on those calendars, empty or absent = all; `exclude_staff_created` (boolean, default `false`) drops bookings a staff member made inside GHL (source `mobile_app`, `contactdetails_page`, `opportunity_page`, `google_calendar`). `booking_sources` (string[], the GHL appointment `source`: `booking_widget` = the calendar widget embedded on a site, `calendar_page` = GHL's hosted calendar page, `workflow`, …) sends only bookings made there, empty or absent = all; a tracker widget booking and every `slot_selected` count as `booking_widget`. A filtered booking is held as `booking_calendar_not_selected` / `booking_staff_created` / `booking_source_not_selected`; other event types of the definition are never filtered. Amount filter, on a rule over a conversion that carries an amount (revenue_type `cash` or `gross`, e.g. `payment_received`): `value_min` / `value_max` (numbers, inclusive), `value_in` (number[], only these exact amounts), `value_not_in` (number[], never these), `value_currency` (ISO 4217; a conversion in another currency does not match). Compared with the conversion's ORIGINAL amount in its original currency; a conversion with no amount never matches an active filter. A filtered payment is held as `amount_out_of_range` / `amount_currency_mismatch` / `amount_missing`. Product filter, on the same value-bearing rules: `description_patterns` (string[], ≤ 50 patterns of ≤ 200 characters) sends only payments whose product text (`raw_data.description`, or a Mercado Pago `additional_info.items[].title`) matches a pattern — case- and accent-insensitive, a substring unless the pattern carries `*` / `?`, which makes it a glob over the whole text; a payment with no product text never matches. Held as `description_not_matched`. The filters may be combined. Consented-visit requirement, on a conversion-definition rule: `require_consented_site_visit: true` sends a conversion only when the same person (its customer profile, any visitor id linked to it, or its own visitor id) has a browser-tracker event BEFORE it whose latest consent record grants ads (an explicit consent, a CMP or TCF signal — not the default of consent mode `off`); `site_hosts` (string[], e.g. `www.example.com`; a leading `www.` is ignored) limits that to visits on those hosts, absent = any host. Otherwise held as `no_consented_site_visit` and re-checked while still inside the platform window. Qualification filter, on a rule over a booking conversion or `lead_created` (a lead's contact is the GHL contact the lead row was written from, else the customer's GHL contact): `contact_field_conditions` (≤ 10 of `{ field_id, operator, values }`, all must hold; `field_id` a GHL contact custom field id from `GET /api/v1/exports/rules/booking-fields`; `operator` `in` = one of the contact's values is in `values`, `eq` = exactly the one value, `not_in` = none of them; compared trimmed and case-insensitively; an unanswered field fails `in` / `eq` and passes `not_in`) sends only bookings whose GHL contact matches. The answers Atribu holds are used first; what they cannot decide is looked up in GHL (`GET /contacts/:id`) at send time. Held as `booking_not_qualified`; a failed lookup is held as `booking_qualification_lookup_failed` and a booking with no GHL contact as `booking_qualification_no_contact`, both re-checked while still inside the platform window — never sent unqualified. Contact origin filter, on a conversion-definition rule (every event type): `contact_origin` (`{ form_ids?: string[], tags?: string[] }`, at least one entry) sends only people whose GoHighLevel contact was CREATED by a submission of one of `form_ids` (GHL form, survey or calendar ids — a calendar's booking form records its calendar id), or, for a contact no GHL form created (an app posting through the API), that carries one of `tags`; a contact a staff member created is never sent. Read from the contact's `attributionSource` and confirmed with `GET /contacts/:id` (`createdBy`) when that cannot decide — always for the tag leg. A form-created contact never reaches the tag leg, so two rules — one by form, one by tag — never select the same person. Held as `contact_origin_not_selected`; `contact_origin_lookup_failed` / `contact_origin_no_contact` are re-checked while still inside the platform window. The preview does not apply it. Origin exclusion, on a conversion-definition rule (every event type, every destination): `exclude_external_sources` (string[], values of the conversion's `external_source`: `fintoc`, `getnet`, `gohighlevel`, `instagram`, `manual`, `mercadopago`, `offline_sales`, `shopify`, `stripe`, `transbank_webpay`, `whatsapp`) never sends a conversion recorded by one of those sources — e.g. `["whatsapp"]` keeps click-to-WhatsApp leads out of a website Lead rule; empty or absent = every source. Held as `external_source_excluded`; the preview applies it. 422 on an unknown source or on a pipeline rule (which names its CRM with `external_source`). A change to any filter restarts the rule's `export_from`. Refused (422) on a pipeline rule or when malformed; the amount filter also when `value_min` > `value_max` or the definition carries no amount. A PATCH replaces the whole object — resend every key you keep. */
+                        /** @description Pipeline rule: a `stage_entered` rule fires on entering `to_stage` (required); an optional `from_stage` narrows it to entering FROM that stage, which must be another stage of the same pipeline (422 otherwise). A `stage_exited` rule fires on leaving `from_stage` (required); an optional `to_stage` narrows it to leaving towards that stage. `fixed_value` + `fixed_currency` on a `fixed_value` rule. `closed_won_requires_payment` (boolean, default `true`): `false` lets this rule's `closed_won` events ship to Meta and Google without a confirmed `payment_received` of the same customer. Booking filter, on a rule over a booking conversion (`appointment_booked`, `slot_selected`) or its attendance (`appointment_attended`, `appointment_no_show` — filtered on the appointment's own calendar and source; a pipeline-stage `showed` / `no_show` carries no calendar, so `calendar_ids` holds it): `calendar_ids` (string[], GHL calendar ids — or a vanity-link calendar slug — from `GET /api/v1/exports/rules/booking-calendars`) sends only bookings on those calendars, empty or absent = all; `exclude_staff_created` (boolean, default `false`) drops bookings a staff member made inside GHL (source `mobile_app`, `contactdetails_page`, `opportunity_page`, `google_calendar`). `booking_sources` (string[], the GHL appointment `source`: `booking_widget` = the calendar widget embedded on a site, `calendar_page` = GHL's hosted calendar page, `workflow`, …) sends only bookings made there, empty or absent = all; a tracker widget booking and every `slot_selected` count as `booking_widget`. A filtered booking is held as `booking_calendar_not_selected` / `booking_staff_created` / `booking_source_not_selected`; other event types of the definition are never filtered. Amount filter, on a rule over a conversion that carries an amount (revenue_type `cash` or `gross`, e.g. `payment_received`): `value_min` / `value_max` (numbers, inclusive), `value_in` (number[], only these exact amounts), `value_not_in` (number[], never these), `value_currency` (ISO 4217; a conversion in another currency does not match). Compared with the conversion's ORIGINAL amount in its original currency; a conversion with no amount never matches an active filter. A filtered payment is held as `amount_out_of_range` / `amount_currency_mismatch` / `amount_missing`. Product filter, on the same value-bearing rules: `description_patterns` (string[], ≤ 50 patterns of ≤ 200 characters) sends only payments whose product text (`raw_data.description`, or a Mercado Pago `additional_info.items[].title`) matches a pattern — case- and accent-insensitive, a substring unless the pattern carries `*` / `?`, which makes it a glob over the whole text; a payment with no product text never matches. Held as `description_not_matched`. The filters may be combined. Consented-visit requirement, on a conversion-definition rule: `require_consented_site_visit: true` sends a conversion only when the same person (its customer profile, any visitor id linked to it, or its own visitor id) has a browser-tracker event BEFORE it whose latest consent record grants ads (an explicit consent, a CMP or TCF signal — not the default of consent mode `off`); `site_hosts` (string[], e.g. `www.example.com`; a leading `www.` is ignored) limits that to visits on those hosts, absent = any host. Otherwise held as `no_consented_site_visit` and re-checked while still inside the platform window. Qualification filter, on a rule over a booking conversion or `lead_created` (a lead's contact is the GHL contact the lead row was written from, else the customer's GHL contact): `contact_field_conditions` (≤ 10 of `{ field_id, operator, values }`, all must hold; `field_id` a GHL contact custom field id from `GET /api/v1/exports/rules/booking-fields`; `operator` `in` = one of the contact's values is in `values`, `eq` = exactly the one value, `not_in` = none of them; compared trimmed and case-insensitively; an unanswered field fails `in` / `eq` and passes `not_in`) sends only bookings whose GHL contact matches. The answers Atribu holds are used first; what they cannot decide is looked up in GHL (`GET /contacts/:id`) at send time. Held as `booking_not_qualified`; a failed lookup is held as `booking_qualification_lookup_failed` and a booking with no GHL contact as `booking_qualification_no_contact`, both re-checked while still inside the platform window — never sent unqualified. Contact origin filter, on a conversion-definition rule (every event type): `contact_origin` (`{ form_ids?: string[], tags?: string[] }`, at least one entry) sends only people whose GoHighLevel contact was CREATED by a submission of one of `form_ids` (GHL form, survey or calendar ids — a calendar's booking form records its calendar id), or, for a contact no GHL form created (an app posting through the API), that carries one of `tags`; a contact a staff member created is never sent. Read from the contact's `attributionSource` and confirmed with `GET /contacts/:id` (`createdBy`) when that cannot decide — always for the tag leg. A form-created contact never reaches the tag leg, so two rules — one by form, one by tag — never select the same person. Held as `contact_origin_not_selected`; `contact_origin_lookup_failed` / `contact_origin_no_contact` are re-checked while still inside the platform window. The preview does not apply it. Origin exclusion, on a conversion-definition rule (every event type, every destination): `exclude_external_sources` (string[], values of the conversion's `external_source`: `fintoc`, `getnet`, `gohighlevel`, `instagram`, `manual`, `mercadopago`, `offline_sales`, `shopify`, `stripe`, `transbank_webpay`, `whatsapp`) never sends a conversion recorded by one of those sources — e.g. `["whatsapp"]` keeps click-to-WhatsApp leads out of a website Lead rule; empty or absent = every source. Held as `external_source_excluded`; the preview applies it. 422 on an unknown source or on a pipeline rule (which names its CRM with `external_source`). Writer-app exclusion, same rule kind: `exclude_writer_apps` (string[], app ids — `oauth_apps.id`) never sends an event that app posted through `POST /api/v1/events` (an app's key stamps its id on every event it writes), and does not touch the browser tracker's events, which share `external_source` `manual` with the API; an event whose writer is unknown (written before the writer was recorded and not provable) is never excluded. Held as `external_source_excluded`; the preview applies it. 422 on a malformed id or on a pipeline rule. A change to any filter restarts the rule's `export_from`. Refused (422) on a pipeline rule or when malformed; the amount filter also when `value_min` > `value_max` or the definition carries no amount. A PATCH replaces the whole object — resend every key you keep. */
                         source_config?: {
                             [key: string]: unknown;
                         };
@@ -6584,7 +7262,7 @@ export interface paths {
                         archived_at?: string | null;
                         priority?: number;
                         /**
-                         * @description Per-destination toggle, replaced whole by a PATCH. `meta_capi.dry_run: true` (#2689) puts the rule's Meta lane in DRY RUN: every conversion runs the whole export pass and is recorded in the deliveries ledger with the exact payload Meta would have received, as `status: "skipped"`, `skip_reason: "meta_dry_run"` — nothing is posted to Meta. Compare it with the dataset's own count for an event with `GET /api/v1/conversion-sync/meta-parity`. A dry-run row is terminal: switching dry run off sends only conversions after the switch (it moves `export_from`, like any `destinations` change), never the dry-run backlog. Only `meta_capi` takes `dry_run` (422 elsewhere — a Google Ads destination's dry run is its `destination_config.dry_run`).
+                         * @description Per-destination toggle, replaced whole by a PATCH. `meta_capi.dry_run: true` (#2689) puts the rule's Meta lane in DRY RUN: every conversion runs the whole export pass and is recorded in the deliveries ledger with the exact payload Meta would have received, as `status: "skipped"`, `skip_reason: "meta_dry_run"` — nothing is posted to Meta. Compare it with the dataset's own count for an event with `GET /api/v1/conversion-sync/meta-parity`. A dry-run row is terminal: switching dry run off sends only conversions after the switch (it moves `export_from`, like any `destinations` change), never the dry-run backlog. Only `meta_capi` takes `dry_run` (422 elsewhere — a Google Ads destination's dry run is its `destination_config.dry_run`). `meta_capi.ad_set_dataset_only: true` sends the rule's conversion to Meta ONLY through the dataset its credited ad set chooses on a Platform-Safe profile: a Clean Dataset whose route lists the ad set, or the dataset the ad set optimizes on. No landing, pipeline or default fallback, and no other Meta destination: a conversion with no such ad set (organic, direct, a Google click, a messaging ad set that optimizes on a page and not a dataset) is held as `platform_safe_no_ad_set_dataset` and nothing goes to Meta — also on a profile with a single Clean Dataset. Absent or `false` = today's routing, fallbacks included. A boolean, `meta_capi` only (422 otherwise).
                          * @example {
                          *       "meta_capi": {
                          *         "enabled": true,
@@ -7818,6 +8496,8 @@ export interface paths {
          *     Does NOT delete the underlying data connection. Only messaging connections (which include the email inbox, the booking calendar and the read-only calendar overlays) can be revoked here: any other `kind` answers 404, exactly as an unknown id does. Direct admin keys have no authorization row and reject this call with 400.
          *
          *     **When this was the connection's last live authorization, access to it ENDS** for these channels: Messenger, Instagram, WhatsApp, TikTok messaging, and the read-only calendar overlays (`google_calendar_read`, `microsoft_calendar_read`) — plus the email inbox and the booking calendar on a profile your app provisioned. Ending wipes the stored provider token and sets the connection's `status` to `revoked`; for a Google connection the refresh token is also revoked at Google, unless another live connection holds the same Google account's grant. The row and the records ingested through it stay; a new connect flips it back.
+         *
+         *     **A connection shared with the profile's owner never ends here.** On a profile your app is linked to, connecting an account the owner already connected gives your app the owner's connection (same `id`, shared). Revoking it removes only your app's use — your authorization and its keys — and answers `still_used_by_owner: true`; the owner's connection keeps running untouched.
          *
          *     Idempotent: revoking an already-revoked authorization, or one now held by a newer key generation than yours, answers 200 with `revoked_keys: 0`.
          */
@@ -33480,6 +34160,11 @@ export interface paths {
                             address?: string;
                         } | {
                             /** @enum {string} */
+                            type: "call_permission_request";
+                            /** @description Why the business wants to call (1024 char max). Optional but recommended; the button is WhatsApp's own. */
+                            body?: string;
+                        } | {
+                            /** @enum {string} */
                             type: "quick_replies";
                             text: string;
                             quick_replies: {
@@ -34621,11 +35306,198 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * List or search calendar events
+         * @description Lists events on one calendar with the full event shape (attendees and their answers, description, location, links, recurrence, organizer, status, updated). Filters: `q` (Google free-text search), `time_min`/`time_max`, `updated_min`, `ical_uid`, `extended_private=key=value` (repeatable), `single_events` (default true: series expanded into occurrences), `order_by`, `show_deleted`. **Incremental changes**: when a listing reaches its last page it returns `next_sync_token`; pass it back as `sync_token` (alone, with the same `single_events`) to get only what changed since, cancellations included as `status: "cancelled"` — this is how to poll for created/updated/cancelled events. An expired token answers 410 `invalid_request`: list again without one. Reaches a calendar Atribu created for the connection on the booking grant; any other calendar (`primary`, the person's own, a shared one) needs FULL calendar access — the key's `calendar.full` scope plus the Google permission on the connection, both granted by the `calendar_full` connect scope — else 403 `calendar_scope_missing` (`required_scopes` lists what is missing, `connect_scope` = `calendar_full`). Requires the `calendar` scope.
+         */
+        get: {
+            parameters: {
+                query: {
+                    connection_id: string;
+                    /** @description `primary`, a calendar id from `GET /api/v1/calendar/calendar-list`, or an Atribu booking calendar. */
+                    calendar_id: string;
+                    q?: string;
+                    /** @description RFC3339 lower bound (an event ending after it). */
+                    time_min?: string;
+                    /** @description RFC3339 upper bound (an event starting before it). */
+                    time_max?: string;
+                    updated_min?: string;
+                    /** @description From a previous `next_sync_token`. Not combinable with q/time_min/time_max/updated_min/order_by/ical_uid/extended_private. */
+                    sync_token?: string;
+                    page_token?: string;
+                    /** @description Default 250. */
+                    limit?: number;
+                    single_events?: "true" | "false";
+                    order_by?: "start_time" | "updated";
+                    show_deleted?: "true" | "false";
+                    time_zone?: string;
+                    ical_uid?: string;
+                    /** @description `key=value` on extendedProperties.private; repeat the param for several. */
+                    extended_private?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Events */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: {
+                                /** @description Google event id — the stable dedup/match key. */
+                                id: string;
+                                /** @description The calendar the event lives on. */
+                                calendar_id: string;
+                                /** @description confirmed | tentative | cancelled. */
+                                status: string;
+                                summary: string | null;
+                                description: string | null;
+                                location: string | null;
+                                html_link: string | null;
+                                /** @description The event's Google Meet link, or null when it has none (create with `conference: "google_meet"` to get one). */
+                                hangout_link: string | null;
+                                /** @description iCalUID — stable across copies/calendars. */
+                                ical_uid: string | null;
+                                /** @description RFC3339 creation time. */
+                                created: string | null;
+                                /** @description RFC3339 last-modification time. */
+                                updated: string | null;
+                                start: {
+                                    date_time: string | null;
+                                    date: string | null;
+                                    time_zone: string | null;
+                                } | null;
+                                end: {
+                                    date_time: string | null;
+                                    date: string | null;
+                                    time_zone: string | null;
+                                } | null;
+                                all_day: boolean;
+                                attendees: {
+                                    email: string;
+                                    display_name: string | null;
+                                    /** @description needsAction | declined | tentative | accepted. */
+                                    response_status: string | null;
+                                    organizer: boolean;
+                                    self: boolean;
+                                    optional: boolean;
+                                    resource: boolean;
+                                    comment: string | null;
+                                }[];
+                                organizer: {
+                                    email: string | null;
+                                    display_name: string | null;
+                                    /** @description True when this is the connected account. */
+                                    self: boolean;
+                                } | null;
+                                creator: {
+                                    email: string | null;
+                                    display_name: string | null;
+                                    /** @description True when this is the connected account. */
+                                    self: boolean;
+                                } | null;
+                                /** @description RFC 5545 lines on a series master; null on single events and instances. */
+                                recurrence: string[] | null;
+                                /** @description On an occurrence: its series' id. */
+                                recurring_event_id: string | null;
+                                /** @description On an occurrence: where the series rule placed it. */
+                                original_start_time: {
+                                    date_time: string | null;
+                                    date: string | null;
+                                    time_zone: string | null;
+                                } | null;
+                                color_id: string | null;
+                                /** @enum {string} */
+                                transparency: "opaque" | "transparent";
+                                visibility: string;
+                                /** @description default | outOfOffice | focusTime | workingLocation | birthday | fromGmail. */
+                                event_type: string;
+                                reminders: {
+                                    use_default: boolean;
+                                    overrides: {
+                                        method: string;
+                                        minutes: number;
+                                    }[];
+                                } | null;
+                                extended_private: {
+                                    [key: string]: string;
+                                };
+                                guests_can_modify: boolean;
+                                guests_can_invite_others: boolean;
+                                guests_can_see_other_guests: boolean;
+                            }[];
+                            meta: components["schemas"]["Meta"];
+                            next_page_token: string | null;
+                            /** @description Only on the last page. */
+                            next_sync_token: string | null;
+                        };
+                    };
+                };
+                /** @description `calendar_scope_missing`: the call needs full calendar access this key or connection lacks. Reconnect with the `calendar_full` connect scope. */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Connection not ready / needs reconnection */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description `sync_token` expired: list again without one */
+                410: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Validation error */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description `rate_limit_exceeded` / `quota_exceeded` from Google. Retry after `Retry-After`. */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Upstream provider error */
+                502: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
         put?: never;
         /**
          * Create a calendar event
-         * @description Creates an event on an Atribu booking calendar. `calendar_id` is required and must be an Atribu-created booking calendar for the connection (creating events on `primary`/unknown calendars is rejected with `calendar_unsupported` 422). `start`/`end` are required — pass `date_time` (timed) or `date` (all-day). `extended_private` round-trips back on the inbound `calendar.event.changed` fan-out, so consumers can tag their own link id (e.g. `vitrina_appointment_id`). `send_updates` controls whether Google emails attendees. `transparency: "transparent"` keeps the event out of the person's busy time; `reminders` sets the event's own alerts (a calendar Atribu creates has no default reminders). Requires the `calendar` scope.
+         * @description Creates an event (single, or recurring with `recurrence`). `calendar_id` is required: an Atribu-created booking calendar for the connection, or — with full calendar access (key scope `calendar.full` and Google `calendar.events` on the connection, from the `calendar_full` connect scope) — any calendar the person can write, `primary` included. Without full access any other calendar is rejected with `calendar_unsupported` 422, as before; the error then carries `required_scopes` and `connect_scope: "calendar_full"`. `start`/`end` are required — pass `date_time` (timed) or `date` (all-day). `extended_private` round-trips back on the inbound `calendar.event.changed` fan-out, so consumers can tag their own link id (e.g. `vitrina_appointment_id`). `send_updates` controls whether Google emails attendees. `transparency: "transparent"` keeps the event out of the person's busy time; `reminders` sets the event's own alerts (a calendar Atribu creates has no default reminders). Requires the `calendar` scope.
          */
         post: {
             parameters: {
@@ -34669,6 +35541,8 @@ export interface paths {
                             /** Format: email */
                             email: string;
                             display_name?: string;
+                            /** @description An optional guest. */
+                            optional?: boolean;
                         }[];
                         /** @description extendedProperties.private — your link / loop-prevention tag. */
                         extended_private?: {
@@ -34706,6 +35580,15 @@ export interface paths {
                          * @enum {string}
                          */
                         conference_access?: "open";
+                        /** @description RFC 5545 lines: `RRULE:…`, `EXRULE:…`, `RDATE…`, `EXDATE…` (e.g. `RRULE:FREQ=WEEKLY;BYDAY=MO,WE;COUNT=10`). A recurring timed event needs `time_zone` on `start` and `end`. */
+                        recurrence?: string[];
+                        /** @description Event color "1".."11" (see `GET /api/v1/calendar/colors`). */
+                        color_id?: string;
+                        /** @enum {string} */
+                        visibility?: "default" | "public" | "private" | "confidential";
+                        guests_can_modify?: boolean;
+                        guests_can_invite_others?: boolean;
+                        guests_can_see_other_guests?: boolean;
                     };
                 };
             };
@@ -34720,13 +35603,20 @@ export interface paths {
                             data: {
                                 /** @description Google event id — the stable dedup/match key. */
                                 id: string;
+                                /** @description The calendar the event lives on. */
+                                calendar_id: string;
                                 /** @description confirmed | tentative | cancelled. */
                                 status: string;
+                                summary: string | null;
+                                description: string | null;
+                                location: string | null;
                                 html_link: string | null;
                                 /** @description The event's Google Meet link, or null when it has none (create with `conference: "google_meet"` to get one). */
                                 hangout_link: string | null;
                                 /** @description iCalUID — stable across copies/calendars. */
                                 ical_uid: string | null;
+                                /** @description RFC3339 creation time. */
+                                created: string | null;
                                 /** @description RFC3339 last-modification time. */
                                 updated: string | null;
                                 start: {
@@ -34739,6 +35629,59 @@ export interface paths {
                                     date: string | null;
                                     time_zone: string | null;
                                 } | null;
+                                all_day: boolean;
+                                attendees: {
+                                    email: string;
+                                    display_name: string | null;
+                                    /** @description needsAction | declined | tentative | accepted. */
+                                    response_status: string | null;
+                                    organizer: boolean;
+                                    self: boolean;
+                                    optional: boolean;
+                                    resource: boolean;
+                                    comment: string | null;
+                                }[];
+                                organizer: {
+                                    email: string | null;
+                                    display_name: string | null;
+                                    /** @description True when this is the connected account. */
+                                    self: boolean;
+                                } | null;
+                                creator: {
+                                    email: string | null;
+                                    display_name: string | null;
+                                    /** @description True when this is the connected account. */
+                                    self: boolean;
+                                } | null;
+                                /** @description RFC 5545 lines on a series master; null on single events and instances. */
+                                recurrence: string[] | null;
+                                /** @description On an occurrence: its series' id. */
+                                recurring_event_id: string | null;
+                                /** @description On an occurrence: where the series rule placed it. */
+                                original_start_time: {
+                                    date_time: string | null;
+                                    date: string | null;
+                                    time_zone: string | null;
+                                } | null;
+                                color_id: string | null;
+                                /** @enum {string} */
+                                transparency: "opaque" | "transparent";
+                                visibility: string;
+                                /** @description default | outOfOffice | focusTime | workingLocation | birthday | fromGmail. */
+                                event_type: string;
+                                reminders: {
+                                    use_default: boolean;
+                                    overrides: {
+                                        method: string;
+                                        minutes: number;
+                                    }[];
+                                } | null;
+                                extended_private: {
+                                    [key: string]: string;
+                                };
+                                guests_can_modify: boolean;
+                                guests_can_invite_others: boolean;
+                                guests_can_see_other_guests: boolean;
                                 /**
                                  * @description `open` when the Meet room was opened to anyone with the link; null when it was not asked for or could not be applied (the room keeps Google's default access).
                                  * @enum {string|null}
@@ -34818,12 +35761,179 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * Get one calendar event
+         * @description One event, full shape. A cancelled event answers `status: "cancelled"`; one that never existed 404. Reaches a calendar Atribu created for the connection on the booking grant; any other calendar (`primary`, the person's own, a shared one) needs FULL calendar access — the key's `calendar.full` scope plus the Google permission on the connection, both granted by the `calendar_full` connect scope — else 403 `calendar_scope_missing` (`required_scopes` lists what is missing, `connect_scope` = `calendar_full`). Requires the `calendar` scope.
+         */
+        get: {
+            parameters: {
+                query: {
+                    connection_id: string;
+                    calendar_id: string;
+                };
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The event */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: {
+                                /** @description Google event id — the stable dedup/match key. */
+                                id: string;
+                                /** @description The calendar the event lives on. */
+                                calendar_id: string;
+                                /** @description confirmed | tentative | cancelled. */
+                                status: string;
+                                summary: string | null;
+                                description: string | null;
+                                location: string | null;
+                                html_link: string | null;
+                                /** @description The event's Google Meet link, or null when it has none (create with `conference: "google_meet"` to get one). */
+                                hangout_link: string | null;
+                                /** @description iCalUID — stable across copies/calendars. */
+                                ical_uid: string | null;
+                                /** @description RFC3339 creation time. */
+                                created: string | null;
+                                /** @description RFC3339 last-modification time. */
+                                updated: string | null;
+                                start: {
+                                    date_time: string | null;
+                                    date: string | null;
+                                    time_zone: string | null;
+                                } | null;
+                                end: {
+                                    date_time: string | null;
+                                    date: string | null;
+                                    time_zone: string | null;
+                                } | null;
+                                all_day: boolean;
+                                attendees: {
+                                    email: string;
+                                    display_name: string | null;
+                                    /** @description needsAction | declined | tentative | accepted. */
+                                    response_status: string | null;
+                                    organizer: boolean;
+                                    self: boolean;
+                                    optional: boolean;
+                                    resource: boolean;
+                                    comment: string | null;
+                                }[];
+                                organizer: {
+                                    email: string | null;
+                                    display_name: string | null;
+                                    /** @description True when this is the connected account. */
+                                    self: boolean;
+                                } | null;
+                                creator: {
+                                    email: string | null;
+                                    display_name: string | null;
+                                    /** @description True when this is the connected account. */
+                                    self: boolean;
+                                } | null;
+                                /** @description RFC 5545 lines on a series master; null on single events and instances. */
+                                recurrence: string[] | null;
+                                /** @description On an occurrence: its series' id. */
+                                recurring_event_id: string | null;
+                                /** @description On an occurrence: where the series rule placed it. */
+                                original_start_time: {
+                                    date_time: string | null;
+                                    date: string | null;
+                                    time_zone: string | null;
+                                } | null;
+                                color_id: string | null;
+                                /** @enum {string} */
+                                transparency: "opaque" | "transparent";
+                                visibility: string;
+                                /** @description default | outOfOffice | focusTime | workingLocation | birthday | fromGmail. */
+                                event_type: string;
+                                reminders: {
+                                    use_default: boolean;
+                                    overrides: {
+                                        method: string;
+                                        minutes: number;
+                                    }[];
+                                } | null;
+                                extended_private: {
+                                    [key: string]: string;
+                                };
+                                guests_can_modify: boolean;
+                                guests_can_invite_others: boolean;
+                                guests_can_see_other_guests: boolean;
+                            };
+                            meta: components["schemas"]["Meta"];
+                        };
+                    };
+                };
+                /** @description `calendar_scope_missing`: the call needs full calendar access this key or connection lacks. Reconnect with the `calendar_full` connect scope. */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Event not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Connection not ready / needs reconnection */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Validation error */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description `rate_limit_exceeded` / `quota_exceeded` from Google. Retry after `Retry-After`. */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Upstream provider error */
+                502: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
         put?: never;
         post?: never;
         /**
          * Delete (cancel) a calendar event
-         * @description Cancels the event on its Atribu booking calendar. `connection_id` and `calendar_id` (and optional `send_updates`) are query params, not a body. `send_updates` controls whether Google emails attendees. Requires the `calendar` scope.
+         * @description Cancels the event. `connection_id` and `calendar_id` (and optional `send_updates`) are query params, not a body. `send_updates` controls whether Google emails attendees. `calendar_id`: an Atribu booking calendar, or any calendar with full calendar access (else 422 `calendar_unsupported`, as before). Requires the `calendar` scope.
          */
         delete: {
             parameters: {
@@ -34909,7 +36019,7 @@ export interface paths {
         head?: never;
         /**
          * Update a calendar event
-         * @description Partial update (Google events.patch) — only the supplied fields change. Same body as create, but `start`/`end` are optional. `calendar_id` is required (the Atribu booking calendar the event lives on). `{id}` is the Google event id. Requires the `calendar` scope.
+         * @description Partial update (Google events.patch) — only the supplied fields change; everything else, attendees included, is kept. `attendees`, when given, replaces the list (add guests without replacing with `POST /api/v1/calendar/events/{id}/attendees`). `{id}` is the Google event id; an occurrence's id (`…_20261220T150000Z`) changes only that occurrence ("update event instance"). `conference: "google_meet"` adds a Meet room. `calendar_id` is required: an Atribu booking calendar, or any calendar with full calendar access (else 422 `calendar_unsupported`, as before). Requires the `calendar` scope.
          */
         patch: {
             parameters: {
@@ -34952,6 +36062,8 @@ export interface paths {
                             /** Format: email */
                             email: string;
                             display_name?: string;
+                            /** @description An optional guest. */
+                            optional?: boolean;
                         }[];
                         extended_private?: {
                             [key: string]: string;
@@ -34978,6 +36090,20 @@ export interface paths {
                                 minutes: number;
                             }[];
                         };
+                        /**
+                         * @description Add a Google Meet room to an event that has none (`hangout_link` in the response). An event that already has one keeps it.
+                         * @enum {string}
+                         */
+                        conference?: "google_meet";
+                        /** @description RFC 5545 lines: `RRULE:…`, `EXRULE:…`, `RDATE…`, `EXDATE…` (e.g. `RRULE:FREQ=WEEKLY;BYDAY=MO,WE;COUNT=10`). A recurring timed event needs `time_zone` on `start` and `end`. */
+                        recurrence?: string[];
+                        /** @description Event color "1".."11" (see `GET /api/v1/calendar/colors`). */
+                        color_id?: string;
+                        /** @enum {string} */
+                        visibility?: "default" | "public" | "private" | "confidential";
+                        guests_can_modify?: boolean;
+                        guests_can_invite_others?: boolean;
+                        guests_can_see_other_guests?: boolean;
                     };
                 };
             };
@@ -34992,13 +36118,20 @@ export interface paths {
                             data: {
                                 /** @description Google event id — the stable dedup/match key. */
                                 id: string;
+                                /** @description The calendar the event lives on. */
+                                calendar_id: string;
                                 /** @description confirmed | tentative | cancelled. */
                                 status: string;
+                                summary: string | null;
+                                description: string | null;
+                                location: string | null;
                                 html_link: string | null;
                                 /** @description The event's Google Meet link, or null when it has none (create with `conference: "google_meet"` to get one). */
                                 hangout_link: string | null;
                                 /** @description iCalUID — stable across copies/calendars. */
                                 ical_uid: string | null;
+                                /** @description RFC3339 creation time. */
+                                created: string | null;
                                 /** @description RFC3339 last-modification time. */
                                 updated: string | null;
                                 start: {
@@ -35011,6 +36144,59 @@ export interface paths {
                                     date: string | null;
                                     time_zone: string | null;
                                 } | null;
+                                all_day: boolean;
+                                attendees: {
+                                    email: string;
+                                    display_name: string | null;
+                                    /** @description needsAction | declined | tentative | accepted. */
+                                    response_status: string | null;
+                                    organizer: boolean;
+                                    self: boolean;
+                                    optional: boolean;
+                                    resource: boolean;
+                                    comment: string | null;
+                                }[];
+                                organizer: {
+                                    email: string | null;
+                                    display_name: string | null;
+                                    /** @description True when this is the connected account. */
+                                    self: boolean;
+                                } | null;
+                                creator: {
+                                    email: string | null;
+                                    display_name: string | null;
+                                    /** @description True when this is the connected account. */
+                                    self: boolean;
+                                } | null;
+                                /** @description RFC 5545 lines on a series master; null on single events and instances. */
+                                recurrence: string[] | null;
+                                /** @description On an occurrence: its series' id. */
+                                recurring_event_id: string | null;
+                                /** @description On an occurrence: where the series rule placed it. */
+                                original_start_time: {
+                                    date_time: string | null;
+                                    date: string | null;
+                                    time_zone: string | null;
+                                } | null;
+                                color_id: string | null;
+                                /** @enum {string} */
+                                transparency: "opaque" | "transparent";
+                                visibility: string;
+                                /** @description default | outOfOffice | focusTime | workingLocation | birthday | fromGmail. */
+                                event_type: string;
+                                reminders: {
+                                    use_default: boolean;
+                                    overrides: {
+                                        method: string;
+                                        minutes: number;
+                                    }[];
+                                } | null;
+                                extended_private: {
+                                    [key: string]: string;
+                                };
+                                guests_can_modify: boolean;
+                                guests_can_invite_others: boolean;
+                                guests_can_see_other_guests: boolean;
                             };
                             meta: components["schemas"]["Meta"];
                         };
@@ -35063,6 +36249,1795 @@ export interface paths {
                 };
             };
         };
+        trace?: never;
+    };
+    "/api/v1/calendar/events/quick-add": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create an event from a sentence
+         * @description Google parses one sentence ("Almuerzo con Ana mañana a las 13") into an event (`events.quickAdd`), in the calendar's language and time zone. `Idempotency-Key` as on create. Reaches a calendar Atribu created for the connection on the booking grant; any other calendar (`primary`, the person's own, a shared one) needs FULL calendar access — the key's `calendar.full` scope plus the Google permission on the connection, both granted by the `calendar_full` connect scope — else 403 `calendar_scope_missing` (`required_scopes` lists what is missing, `connect_scope` = `calendar_full`). Requires the `calendar` scope.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: {
+                    /** @description Optional retry token, the same contract as on `POST /api/v1/calendar/events`: a repeat within 24 h replays the first 2xx and writes nothing to Google. */
+                    "Idempotency-Key"?: string;
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        connection_id: string;
+                        calendar_id: string;
+                        text: string;
+                        /**
+                         * @description Whether Google emails attendees about the change.
+                         * @enum {string}
+                         */
+                        send_updates?: "all" | "externalOnly" | "none";
+                    };
+                };
+            };
+            responses: {
+                /** @description The event */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: {
+                                /** @description Google event id — the stable dedup/match key. */
+                                id: string;
+                                /** @description The calendar the event lives on. */
+                                calendar_id: string;
+                                /** @description confirmed | tentative | cancelled. */
+                                status: string;
+                                summary: string | null;
+                                description: string | null;
+                                location: string | null;
+                                html_link: string | null;
+                                /** @description The event's Google Meet link, or null when it has none (create with `conference: "google_meet"` to get one). */
+                                hangout_link: string | null;
+                                /** @description iCalUID — stable across copies/calendars. */
+                                ical_uid: string | null;
+                                /** @description RFC3339 creation time. */
+                                created: string | null;
+                                /** @description RFC3339 last-modification time. */
+                                updated: string | null;
+                                start: {
+                                    date_time: string | null;
+                                    date: string | null;
+                                    time_zone: string | null;
+                                } | null;
+                                end: {
+                                    date_time: string | null;
+                                    date: string | null;
+                                    time_zone: string | null;
+                                } | null;
+                                all_day: boolean;
+                                attendees: {
+                                    email: string;
+                                    display_name: string | null;
+                                    /** @description needsAction | declined | tentative | accepted. */
+                                    response_status: string | null;
+                                    organizer: boolean;
+                                    self: boolean;
+                                    optional: boolean;
+                                    resource: boolean;
+                                    comment: string | null;
+                                }[];
+                                organizer: {
+                                    email: string | null;
+                                    display_name: string | null;
+                                    /** @description True when this is the connected account. */
+                                    self: boolean;
+                                } | null;
+                                creator: {
+                                    email: string | null;
+                                    display_name: string | null;
+                                    /** @description True when this is the connected account. */
+                                    self: boolean;
+                                } | null;
+                                /** @description RFC 5545 lines on a series master; null on single events and instances. */
+                                recurrence: string[] | null;
+                                /** @description On an occurrence: its series' id. */
+                                recurring_event_id: string | null;
+                                /** @description On an occurrence: where the series rule placed it. */
+                                original_start_time: {
+                                    date_time: string | null;
+                                    date: string | null;
+                                    time_zone: string | null;
+                                } | null;
+                                color_id: string | null;
+                                /** @enum {string} */
+                                transparency: "opaque" | "transparent";
+                                visibility: string;
+                                /** @description default | outOfOffice | focusTime | workingLocation | birthday | fromGmail. */
+                                event_type: string;
+                                reminders: {
+                                    use_default: boolean;
+                                    overrides: {
+                                        method: string;
+                                        minutes: number;
+                                    }[];
+                                } | null;
+                                extended_private: {
+                                    [key: string]: string;
+                                };
+                                guests_can_modify: boolean;
+                                guests_can_invite_others: boolean;
+                                guests_can_see_other_guests: boolean;
+                            };
+                            meta: components["schemas"]["Meta"];
+                        };
+                    };
+                };
+                /** @description `calendar_scope_missing`: the call needs full calendar access this key or connection lacks. Reconnect with the `calendar_full` connect scope. */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Connection not ready / needs reconnection */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Validation error */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description `rate_limit_exceeded` / `quota_exceeded` from Google. Retry after `Retry-After`. */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Upstream provider error */
+                502: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/calendar/events/{id}/attendees": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add guests to an event (keep the existing ones)
+         * @description Merges `attendees` into the event's guest list by e-mail; nobody already invited is changed (their answers are kept). `added` lists who was new; with nothing new, Google is not written to. Reaches a calendar Atribu created for the connection on the booking grant; any other calendar (`primary`, the person's own, a shared one) needs FULL calendar access — the key's `calendar.full` scope plus the Google permission on the connection, both granted by the `calendar_full` connect scope — else 403 `calendar_scope_missing` (`required_scopes` lists what is missing, `connect_scope` = `calendar_full`). Requires the `calendar` scope.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        connection_id: string;
+                        calendar_id: string;
+                        attendees: {
+                            /** Format: email */
+                            email: string;
+                            display_name?: string;
+                            /** @description An optional guest. */
+                            optional?: boolean;
+                        }[];
+                        /**
+                         * @description Whether Google emails attendees about the change.
+                         * @enum {string}
+                         */
+                        send_updates?: "all" | "externalOnly" | "none";
+                    };
+                };
+            };
+            responses: {
+                /** @description The event with its merged guest list */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: {
+                                /** @description Google event id — the stable dedup/match key. */
+                                id: string;
+                                /** @description The calendar the event lives on. */
+                                calendar_id: string;
+                                /** @description confirmed | tentative | cancelled. */
+                                status: string;
+                                summary: string | null;
+                                description: string | null;
+                                location: string | null;
+                                html_link: string | null;
+                                /** @description The event's Google Meet link, or null when it has none (create with `conference: "google_meet"` to get one). */
+                                hangout_link: string | null;
+                                /** @description iCalUID — stable across copies/calendars. */
+                                ical_uid: string | null;
+                                /** @description RFC3339 creation time. */
+                                created: string | null;
+                                /** @description RFC3339 last-modification time. */
+                                updated: string | null;
+                                start: {
+                                    date_time: string | null;
+                                    date: string | null;
+                                    time_zone: string | null;
+                                } | null;
+                                end: {
+                                    date_time: string | null;
+                                    date: string | null;
+                                    time_zone: string | null;
+                                } | null;
+                                all_day: boolean;
+                                attendees: {
+                                    email: string;
+                                    display_name: string | null;
+                                    /** @description needsAction | declined | tentative | accepted. */
+                                    response_status: string | null;
+                                    organizer: boolean;
+                                    self: boolean;
+                                    optional: boolean;
+                                    resource: boolean;
+                                    comment: string | null;
+                                }[];
+                                organizer: {
+                                    email: string | null;
+                                    display_name: string | null;
+                                    /** @description True when this is the connected account. */
+                                    self: boolean;
+                                } | null;
+                                creator: {
+                                    email: string | null;
+                                    display_name: string | null;
+                                    /** @description True when this is the connected account. */
+                                    self: boolean;
+                                } | null;
+                                /** @description RFC 5545 lines on a series master; null on single events and instances. */
+                                recurrence: string[] | null;
+                                /** @description On an occurrence: its series' id. */
+                                recurring_event_id: string | null;
+                                /** @description On an occurrence: where the series rule placed it. */
+                                original_start_time: {
+                                    date_time: string | null;
+                                    date: string | null;
+                                    time_zone: string | null;
+                                } | null;
+                                color_id: string | null;
+                                /** @enum {string} */
+                                transparency: "opaque" | "transparent";
+                                visibility: string;
+                                /** @description default | outOfOffice | focusTime | workingLocation | birthday | fromGmail. */
+                                event_type: string;
+                                reminders: {
+                                    use_default: boolean;
+                                    overrides: {
+                                        method: string;
+                                        minutes: number;
+                                    }[];
+                                } | null;
+                                extended_private: {
+                                    [key: string]: string;
+                                };
+                                guests_can_modify: boolean;
+                                guests_can_invite_others: boolean;
+                                guests_can_see_other_guests: boolean;
+                                added: string[];
+                            };
+                            meta: components["schemas"]["Meta"];
+                        };
+                    };
+                };
+                /** @description `calendar_scope_missing`: the call needs full calendar access this key or connection lacks. Reconnect with the `calendar_full` connect scope. */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Connection not ready / needs reconnection */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Validation error */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description `rate_limit_exceeded` / `quota_exceeded` from Google. Retry after `Retry-After`. */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Upstream provider error */
+                502: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/calendar/events/{id}/respond": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Answer an invitation
+         * @description Sets the connected account's own answer (`accepted`, `declined`, `tentative`, optional `comment`). Only that account's attendee entry changes. 422 `invalid_request` when the account is not a guest. Reaches a calendar Atribu created for the connection on the booking grant; any other calendar (`primary`, the person's own, a shared one) needs FULL calendar access — the key's `calendar.full` scope plus the Google permission on the connection, both granted by the `calendar_full` connect scope — else 403 `calendar_scope_missing` (`required_scopes` lists what is missing, `connect_scope` = `calendar_full`). Requires the `calendar` scope.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        connection_id: string;
+                        calendar_id: string;
+                        /** @enum {string} */
+                        response: "accepted" | "declined" | "tentative";
+                        comment?: string;
+                        /**
+                         * @description Whether Google emails attendees about the change.
+                         * @enum {string}
+                         */
+                        send_updates?: "all" | "externalOnly" | "none";
+                    };
+                };
+            };
+            responses: {
+                /** @description The event */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: {
+                                /** @description Google event id — the stable dedup/match key. */
+                                id: string;
+                                /** @description The calendar the event lives on. */
+                                calendar_id: string;
+                                /** @description confirmed | tentative | cancelled. */
+                                status: string;
+                                summary: string | null;
+                                description: string | null;
+                                location: string | null;
+                                html_link: string | null;
+                                /** @description The event's Google Meet link, or null when it has none (create with `conference: "google_meet"` to get one). */
+                                hangout_link: string | null;
+                                /** @description iCalUID — stable across copies/calendars. */
+                                ical_uid: string | null;
+                                /** @description RFC3339 creation time. */
+                                created: string | null;
+                                /** @description RFC3339 last-modification time. */
+                                updated: string | null;
+                                start: {
+                                    date_time: string | null;
+                                    date: string | null;
+                                    time_zone: string | null;
+                                } | null;
+                                end: {
+                                    date_time: string | null;
+                                    date: string | null;
+                                    time_zone: string | null;
+                                } | null;
+                                all_day: boolean;
+                                attendees: {
+                                    email: string;
+                                    display_name: string | null;
+                                    /** @description needsAction | declined | tentative | accepted. */
+                                    response_status: string | null;
+                                    organizer: boolean;
+                                    self: boolean;
+                                    optional: boolean;
+                                    resource: boolean;
+                                    comment: string | null;
+                                }[];
+                                organizer: {
+                                    email: string | null;
+                                    display_name: string | null;
+                                    /** @description True when this is the connected account. */
+                                    self: boolean;
+                                } | null;
+                                creator: {
+                                    email: string | null;
+                                    display_name: string | null;
+                                    /** @description True when this is the connected account. */
+                                    self: boolean;
+                                } | null;
+                                /** @description RFC 5545 lines on a series master; null on single events and instances. */
+                                recurrence: string[] | null;
+                                /** @description On an occurrence: its series' id. */
+                                recurring_event_id: string | null;
+                                /** @description On an occurrence: where the series rule placed it. */
+                                original_start_time: {
+                                    date_time: string | null;
+                                    date: string | null;
+                                    time_zone: string | null;
+                                } | null;
+                                color_id: string | null;
+                                /** @enum {string} */
+                                transparency: "opaque" | "transparent";
+                                visibility: string;
+                                /** @description default | outOfOffice | focusTime | workingLocation | birthday | fromGmail. */
+                                event_type: string;
+                                reminders: {
+                                    use_default: boolean;
+                                    overrides: {
+                                        method: string;
+                                        minutes: number;
+                                    }[];
+                                } | null;
+                                extended_private: {
+                                    [key: string]: string;
+                                };
+                                guests_can_modify: boolean;
+                                guests_can_invite_others: boolean;
+                                guests_can_see_other_guests: boolean;
+                            };
+                            meta: components["schemas"]["Meta"];
+                        };
+                    };
+                };
+                /** @description `calendar_scope_missing`: the call needs full calendar access this key or connection lacks. Reconnect with the `calendar_full` connect scope. */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Connection not ready / needs reconnection */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Validation error */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description `rate_limit_exceeded` / `quota_exceeded` from Google. Retry after `Retry-After`. */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Upstream provider error */
+                502: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/calendar/events/{id}/move": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Move an event to another calendar
+         * @description `events.move`: the event keeps its id and lands on `destination_calendar_id`. Google moves only ordinary events (not birthdays, focus time, out-of-office, working location, events from Gmail). Always needs full calendar access (both calendars are checked), even between two Atribu calendars. Requires the `calendar` scope.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        connection_id: string;
+                        /** @description Where the event is now. */
+                        calendar_id: string;
+                        destination_calendar_id: string;
+                        /**
+                         * @description Whether Google emails attendees about the change.
+                         * @enum {string}
+                         */
+                        send_updates?: "all" | "externalOnly" | "none";
+                    };
+                };
+            };
+            responses: {
+                /** @description The event */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: {
+                                /** @description Google event id — the stable dedup/match key. */
+                                id: string;
+                                /** @description The calendar the event lives on. */
+                                calendar_id: string;
+                                /** @description confirmed | tentative | cancelled. */
+                                status: string;
+                                summary: string | null;
+                                description: string | null;
+                                location: string | null;
+                                html_link: string | null;
+                                /** @description The event's Google Meet link, or null when it has none (create with `conference: "google_meet"` to get one). */
+                                hangout_link: string | null;
+                                /** @description iCalUID — stable across copies/calendars. */
+                                ical_uid: string | null;
+                                /** @description RFC3339 creation time. */
+                                created: string | null;
+                                /** @description RFC3339 last-modification time. */
+                                updated: string | null;
+                                start: {
+                                    date_time: string | null;
+                                    date: string | null;
+                                    time_zone: string | null;
+                                } | null;
+                                end: {
+                                    date_time: string | null;
+                                    date: string | null;
+                                    time_zone: string | null;
+                                } | null;
+                                all_day: boolean;
+                                attendees: {
+                                    email: string;
+                                    display_name: string | null;
+                                    /** @description needsAction | declined | tentative | accepted. */
+                                    response_status: string | null;
+                                    organizer: boolean;
+                                    self: boolean;
+                                    optional: boolean;
+                                    resource: boolean;
+                                    comment: string | null;
+                                }[];
+                                organizer: {
+                                    email: string | null;
+                                    display_name: string | null;
+                                    /** @description True when this is the connected account. */
+                                    self: boolean;
+                                } | null;
+                                creator: {
+                                    email: string | null;
+                                    display_name: string | null;
+                                    /** @description True when this is the connected account. */
+                                    self: boolean;
+                                } | null;
+                                /** @description RFC 5545 lines on a series master; null on single events and instances. */
+                                recurrence: string[] | null;
+                                /** @description On an occurrence: its series' id. */
+                                recurring_event_id: string | null;
+                                /** @description On an occurrence: where the series rule placed it. */
+                                original_start_time: {
+                                    date_time: string | null;
+                                    date: string | null;
+                                    time_zone: string | null;
+                                } | null;
+                                color_id: string | null;
+                                /** @enum {string} */
+                                transparency: "opaque" | "transparent";
+                                visibility: string;
+                                /** @description default | outOfOffice | focusTime | workingLocation | birthday | fromGmail. */
+                                event_type: string;
+                                reminders: {
+                                    use_default: boolean;
+                                    overrides: {
+                                        method: string;
+                                        minutes: number;
+                                    }[];
+                                } | null;
+                                extended_private: {
+                                    [key: string]: string;
+                                };
+                                guests_can_modify: boolean;
+                                guests_can_invite_others: boolean;
+                                guests_can_see_other_guests: boolean;
+                            };
+                            meta: components["schemas"]["Meta"];
+                        };
+                    };
+                };
+                /** @description `calendar_scope_missing`: the call needs full calendar access this key or connection lacks. Reconnect with the `calendar_full` connect scope. */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Connection not ready / needs reconnection */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Validation error */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description `rate_limit_exceeded` / `quota_exceeded` from Google. Retry after `Retry-After`. */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Upstream provider error */
+                502: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/calendar/events/{id}/instances": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the occurrences of a recurring event
+         * @description `events.instances`: each occurrence with its own id (PATCH it to change one occurrence) and `original_start_time`. Reaches a calendar Atribu created for the connection on the booking grant; any other calendar (`primary`, the person's own, a shared one) needs FULL calendar access — the key's `calendar.full` scope plus the Google permission on the connection, both granted by the `calendar_full` connect scope — else 403 `calendar_scope_missing` (`required_scopes` lists what is missing, `connect_scope` = `calendar_full`). Requires the `calendar` scope.
+         */
+        get: {
+            parameters: {
+                query: {
+                    connection_id: string;
+                    calendar_id: string;
+                    time_min?: string;
+                    time_max?: string;
+                    page_token?: string;
+                    limit?: number;
+                    show_deleted?: "true" | "false";
+                    time_zone?: string;
+                };
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Occurrences */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: {
+                                /** @description Google event id — the stable dedup/match key. */
+                                id: string;
+                                /** @description The calendar the event lives on. */
+                                calendar_id: string;
+                                /** @description confirmed | tentative | cancelled. */
+                                status: string;
+                                summary: string | null;
+                                description: string | null;
+                                location: string | null;
+                                html_link: string | null;
+                                /** @description The event's Google Meet link, or null when it has none (create with `conference: "google_meet"` to get one). */
+                                hangout_link: string | null;
+                                /** @description iCalUID — stable across copies/calendars. */
+                                ical_uid: string | null;
+                                /** @description RFC3339 creation time. */
+                                created: string | null;
+                                /** @description RFC3339 last-modification time. */
+                                updated: string | null;
+                                start: {
+                                    date_time: string | null;
+                                    date: string | null;
+                                    time_zone: string | null;
+                                } | null;
+                                end: {
+                                    date_time: string | null;
+                                    date: string | null;
+                                    time_zone: string | null;
+                                } | null;
+                                all_day: boolean;
+                                attendees: {
+                                    email: string;
+                                    display_name: string | null;
+                                    /** @description needsAction | declined | tentative | accepted. */
+                                    response_status: string | null;
+                                    organizer: boolean;
+                                    self: boolean;
+                                    optional: boolean;
+                                    resource: boolean;
+                                    comment: string | null;
+                                }[];
+                                organizer: {
+                                    email: string | null;
+                                    display_name: string | null;
+                                    /** @description True when this is the connected account. */
+                                    self: boolean;
+                                } | null;
+                                creator: {
+                                    email: string | null;
+                                    display_name: string | null;
+                                    /** @description True when this is the connected account. */
+                                    self: boolean;
+                                } | null;
+                                /** @description RFC 5545 lines on a series master; null on single events and instances. */
+                                recurrence: string[] | null;
+                                /** @description On an occurrence: its series' id. */
+                                recurring_event_id: string | null;
+                                /** @description On an occurrence: where the series rule placed it. */
+                                original_start_time: {
+                                    date_time: string | null;
+                                    date: string | null;
+                                    time_zone: string | null;
+                                } | null;
+                                color_id: string | null;
+                                /** @enum {string} */
+                                transparency: "opaque" | "transparent";
+                                visibility: string;
+                                /** @description default | outOfOffice | focusTime | workingLocation | birthday | fromGmail. */
+                                event_type: string;
+                                reminders: {
+                                    use_default: boolean;
+                                    overrides: {
+                                        method: string;
+                                        minutes: number;
+                                    }[];
+                                } | null;
+                                extended_private: {
+                                    [key: string]: string;
+                                };
+                                guests_can_modify: boolean;
+                                guests_can_invite_others: boolean;
+                                guests_can_see_other_guests: boolean;
+                            }[];
+                            meta: components["schemas"]["Meta"];
+                            next_page_token: string | null;
+                        };
+                    };
+                };
+                /** @description `calendar_scope_missing`: the call needs full calendar access this key or connection lacks. Reconnect with the `calendar_full` connect scope. */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Connection not ready / needs reconnection */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Validation error */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description `rate_limit_exceeded` / `quota_exceeded` from Google. Retry after `Retry-After`. */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Upstream provider error */
+                502: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/calendar/events/{id}/following": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Change this and following occurrences
+         * @description `{id}` is an occurrence of a recurring event. Following Google's documented recipe, Atribu creates a new series from that occurrence on (the original's fields + the changes in the body, the remaining COUNT), then ends the original series just before it (`UNTIL`). The new series is created first, under a deterministic id, so a failure or retry never loses or duplicates occurrences. On the first occurrence it patches the whole series (`previous_series: null`). `start` and `end` change together. Exceptions already made to later single occurrences stay with the original series. `Idempotency-Key` as on create. Reaches a calendar Atribu created for the connection on the booking grant; any other calendar (`primary`, the person's own, a shared one) needs FULL calendar access — the key's `calendar.full` scope plus the Google permission on the connection, both granted by the `calendar_full` connect scope — else 403 `calendar_scope_missing` (`required_scopes` lists what is missing, `connect_scope` = `calendar_full`). Requires the `calendar` scope.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: {
+                    /** @description Optional retry token, the same contract as on `POST /api/v1/calendar/events`: a repeat within 24 h replays the first 2xx and writes nothing to Google. */
+                    "Idempotency-Key"?: string;
+                };
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        connection_id: string;
+                        calendar_id: string;
+                        summary?: string;
+                        description?: string;
+                        location?: string;
+                        /** @description A timed (`date_time`) OR all-day (`date`) point. */
+                        start?: {
+                            /** @description RFC3339 timestamp for a timed event. */
+                            date_time?: string;
+                            /** @description YYYY-MM-DD for an all-day event. */
+                            date?: string;
+                            /** @description IANA tz id (e.g. America/Santiago). */
+                            time_zone?: string;
+                        };
+                        /** @description A timed (`date_time`) OR all-day (`date`) point. */
+                        end?: {
+                            /** @description RFC3339 timestamp for a timed event. */
+                            date_time?: string;
+                            /** @description YYYY-MM-DD for an all-day event. */
+                            date?: string;
+                            /** @description IANA tz id (e.g. America/Santiago). */
+                            time_zone?: string;
+                        };
+                        attendees?: {
+                            /** Format: email */
+                            email: string;
+                            display_name?: string;
+                            /** @description An optional guest. */
+                            optional?: boolean;
+                        }[];
+                        extended_private?: {
+                            [key: string]: string;
+                        };
+                        /**
+                         * @description `opaque` (Google's default) marks the time busy to anyone reading free/busy; `transparent` leaves it free.
+                         * @enum {string}
+                         */
+                        transparency?: "opaque" | "transparent";
+                        /** @description The event's reminders (Google `reminders`). Omitted: Google's default for a new event; unchanged on update. */
+                        reminders?: {
+                            /** @description Use the calendar's default reminders. A calendar Atribu creates has none, so `true` there means no reminder. */
+                            use_default: boolean;
+                            /** @description The event's own reminders (max 5). Only with `use_default: false`; `[]` means none. */
+                            overrides?: {
+                                /** @enum {string} */
+                                method: "popup" | "email";
+                                /** @description Minutes before the start (max 40320 = 4 weeks). */
+                                minutes: number;
+                            }[];
+                        };
+                        /** @description RFC 5545 lines: `RRULE:…`, `EXRULE:…`, `RDATE…`, `EXDATE…` (e.g. `RRULE:FREQ=WEEKLY;BYDAY=MO,WE;COUNT=10`). A recurring timed event needs `time_zone` on `start` and `end`. */
+                        recurrence?: string[];
+                        color_id?: string;
+                        /** @enum {string} */
+                        visibility?: "default" | "public" | "private" | "confidential";
+                        /**
+                         * @description Whether Google emails attendees about the change.
+                         * @enum {string}
+                         */
+                        send_updates?: "all" | "externalOnly" | "none";
+                    };
+                };
+            };
+            responses: {
+                /** @description The two series after the split */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: {
+                                previous_series: {
+                                    /** @description Google event id — the stable dedup/match key. */
+                                    id: string;
+                                    /** @description The calendar the event lives on. */
+                                    calendar_id: string;
+                                    /** @description confirmed | tentative | cancelled. */
+                                    status: string;
+                                    summary: string | null;
+                                    description: string | null;
+                                    location: string | null;
+                                    html_link: string | null;
+                                    /** @description The event's Google Meet link, or null when it has none (create with `conference: "google_meet"` to get one). */
+                                    hangout_link: string | null;
+                                    /** @description iCalUID — stable across copies/calendars. */
+                                    ical_uid: string | null;
+                                    /** @description RFC3339 creation time. */
+                                    created: string | null;
+                                    /** @description RFC3339 last-modification time. */
+                                    updated: string | null;
+                                    start: {
+                                        date_time: string | null;
+                                        date: string | null;
+                                        time_zone: string | null;
+                                    } | null;
+                                    end: {
+                                        date_time: string | null;
+                                        date: string | null;
+                                        time_zone: string | null;
+                                    } | null;
+                                    all_day: boolean;
+                                    attendees: {
+                                        email: string;
+                                        display_name: string | null;
+                                        /** @description needsAction | declined | tentative | accepted. */
+                                        response_status: string | null;
+                                        organizer: boolean;
+                                        self: boolean;
+                                        optional: boolean;
+                                        resource: boolean;
+                                        comment: string | null;
+                                    }[];
+                                    organizer: {
+                                        email: string | null;
+                                        display_name: string | null;
+                                        /** @description True when this is the connected account. */
+                                        self: boolean;
+                                    } | null;
+                                    creator: {
+                                        email: string | null;
+                                        display_name: string | null;
+                                        /** @description True when this is the connected account. */
+                                        self: boolean;
+                                    } | null;
+                                    /** @description RFC 5545 lines on a series master; null on single events and instances. */
+                                    recurrence: string[] | null;
+                                    /** @description On an occurrence: its series' id. */
+                                    recurring_event_id: string | null;
+                                    /** @description On an occurrence: where the series rule placed it. */
+                                    original_start_time: {
+                                        date_time: string | null;
+                                        date: string | null;
+                                        time_zone: string | null;
+                                    } | null;
+                                    color_id: string | null;
+                                    /** @enum {string} */
+                                    transparency: "opaque" | "transparent";
+                                    visibility: string;
+                                    /** @description default | outOfOffice | focusTime | workingLocation | birthday | fromGmail. */
+                                    event_type: string;
+                                    reminders: {
+                                        use_default: boolean;
+                                        overrides: {
+                                            method: string;
+                                            minutes: number;
+                                        }[];
+                                    } | null;
+                                    extended_private: {
+                                        [key: string]: string;
+                                    };
+                                    guests_can_modify: boolean;
+                                    guests_can_invite_others: boolean;
+                                    guests_can_see_other_guests: boolean;
+                                } | null;
+                                following_series: {
+                                    /** @description Google event id — the stable dedup/match key. */
+                                    id: string;
+                                    /** @description The calendar the event lives on. */
+                                    calendar_id: string;
+                                    /** @description confirmed | tentative | cancelled. */
+                                    status: string;
+                                    summary: string | null;
+                                    description: string | null;
+                                    location: string | null;
+                                    html_link: string | null;
+                                    /** @description The event's Google Meet link, or null when it has none (create with `conference: "google_meet"` to get one). */
+                                    hangout_link: string | null;
+                                    /** @description iCalUID — stable across copies/calendars. */
+                                    ical_uid: string | null;
+                                    /** @description RFC3339 creation time. */
+                                    created: string | null;
+                                    /** @description RFC3339 last-modification time. */
+                                    updated: string | null;
+                                    start: {
+                                        date_time: string | null;
+                                        date: string | null;
+                                        time_zone: string | null;
+                                    } | null;
+                                    end: {
+                                        date_time: string | null;
+                                        date: string | null;
+                                        time_zone: string | null;
+                                    } | null;
+                                    all_day: boolean;
+                                    attendees: {
+                                        email: string;
+                                        display_name: string | null;
+                                        /** @description needsAction | declined | tentative | accepted. */
+                                        response_status: string | null;
+                                        organizer: boolean;
+                                        self: boolean;
+                                        optional: boolean;
+                                        resource: boolean;
+                                        comment: string | null;
+                                    }[];
+                                    organizer: {
+                                        email: string | null;
+                                        display_name: string | null;
+                                        /** @description True when this is the connected account. */
+                                        self: boolean;
+                                    } | null;
+                                    creator: {
+                                        email: string | null;
+                                        display_name: string | null;
+                                        /** @description True when this is the connected account. */
+                                        self: boolean;
+                                    } | null;
+                                    /** @description RFC 5545 lines on a series master; null on single events and instances. */
+                                    recurrence: string[] | null;
+                                    /** @description On an occurrence: its series' id. */
+                                    recurring_event_id: string | null;
+                                    /** @description On an occurrence: where the series rule placed it. */
+                                    original_start_time: {
+                                        date_time: string | null;
+                                        date: string | null;
+                                        time_zone: string | null;
+                                    } | null;
+                                    color_id: string | null;
+                                    /** @enum {string} */
+                                    transparency: "opaque" | "transparent";
+                                    visibility: string;
+                                    /** @description default | outOfOffice | focusTime | workingLocation | birthday | fromGmail. */
+                                    event_type: string;
+                                    reminders: {
+                                        use_default: boolean;
+                                        overrides: {
+                                            method: string;
+                                            minutes: number;
+                                        }[];
+                                    } | null;
+                                    extended_private: {
+                                        [key: string]: string;
+                                    };
+                                    guests_can_modify: boolean;
+                                    guests_can_invite_others: boolean;
+                                    guests_can_see_other_guests: boolean;
+                                };
+                            };
+                            meta: components["schemas"]["Meta"];
+                        };
+                    };
+                };
+                /** @description `calendar_scope_missing`: the call needs full calendar access this key or connection lacks. Reconnect with the `calendar_full` connect scope. */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Connection not ready / needs reconnection */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Validation error */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description `rate_limit_exceeded` / `quota_exceeded` from Google. Retry after `Retry-After`. */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Upstream provider error */
+                502: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/calendar/freebusy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Free/busy across calendars
+         * @description Google's `freebusy.query` for up to 50 calendars the account can see (its own, shared ones, a colleague's by e-mail) in one window. A calendar Google could not read carries `errors` instead of failing the call. `is_free`: no busy block and no error anywhere. Needs full calendar access (Google `calendar.events.freebusy`). Requires the `calendar` scope.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        connection_id: string;
+                        calendar_ids: string[];
+                        time_min: string;
+                        time_max: string;
+                        time_zone?: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Busy blocks */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: {
+                                time_min: string;
+                                time_max: string;
+                                is_free: boolean;
+                                calendars: {
+                                    calendar_id: string;
+                                    busy: {
+                                        start: string;
+                                        end: string;
+                                    }[];
+                                    errors: string[];
+                                }[];
+                            };
+                            meta: components["schemas"]["Meta"];
+                        };
+                    };
+                };
+                /** @description `calendar_scope_missing`: the call needs full calendar access this key or connection lacks. Reconnect with the `calendar_full` connect scope. */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Connection not ready / needs reconnection */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Validation error */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description `rate_limit_exceeded` / `quota_exceeded` from Google. Retry after `Retry-After`. */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Upstream provider error */
+                502: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/calendar/calendar-list": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List all the person's calendars
+         * @description Every calendar in the person's Google calendar list (`calendarList.list`): primary, their own, shared with them, and Atribu's (`atribu_created`). `min_access_role=writer` keeps the writable ones. Poll it to notice new calendars. Needs full calendar access (Google `calendar.calendarlist.readonly`). `GET /api/v1/calendar/calendars` is unchanged (Atribu booking calendars only). Requires the `calendar` scope.
+         */
+        get: {
+            parameters: {
+                query: {
+                    connection_id: string;
+                    page_token?: string;
+                    limit?: number;
+                    min_access_role?: "freeBusyReader" | "reader" | "writer" | "owner";
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Calendars */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: {
+                                /** @description Calendar id; the primary calendar's is the account e-mail. */
+                                id: string;
+                                summary: string;
+                                summary_override: string | null;
+                                description: string | null;
+                                time_zone: string | null;
+                                primary: boolean;
+                                /** @description owner | writer | reader | freeBusyReader. */
+                                access_role: string | null;
+                                background_color: string | null;
+                                foreground_color: string | null;
+                                color_id: string | null;
+                                /** @description A booking calendar Atribu created for this connection. */
+                                atribu_created: boolean;
+                            }[];
+                            meta: components["schemas"]["Meta"];
+                            next_page_token: string | null;
+                        };
+                    };
+                };
+                /** @description `calendar_scope_missing`: the call needs full calendar access this key or connection lacks. Reconnect with the `calendar_full` connect scope. */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Connection not ready / needs reconnection */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Validation error */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description `rate_limit_exceeded` / `quota_exceeded` from Google. Retry after `Retry-After`. */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Upstream provider error */
+                502: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/calendar/calendar-list/{calendarId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get one calendar's details
+         * @description `calendarList.get`: name, the person's own name for it, description, time zone, primary, access role, colors. `{calendarId}` may be `primary`. An Atribu-created calendar answers on the booking grant; any other needs full calendar access. Requires the `calendar` scope.
+         */
+        get: {
+            parameters: {
+                query: {
+                    connection_id: string;
+                };
+                header?: never;
+                path: {
+                    calendarId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Calendar */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: {
+                                /** @description Calendar id; the primary calendar's is the account e-mail. */
+                                id: string;
+                                summary: string;
+                                summary_override: string | null;
+                                description: string | null;
+                                time_zone: string | null;
+                                primary: boolean;
+                                /** @description owner | writer | reader | freeBusyReader. */
+                                access_role: string | null;
+                                background_color: string | null;
+                                foreground_color: string | null;
+                                color_id: string | null;
+                                /** @description A booking calendar Atribu created for this connection. */
+                                atribu_created: boolean;
+                            };
+                            meta: components["schemas"]["Meta"];
+                        };
+                    };
+                };
+                /** @description `calendar_scope_missing`: the call needs full calendar access this key or connection lacks. Reconnect with the `calendar_full` connect scope. */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not in the person's calendar list */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Connection not ready / needs reconnection */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Validation error */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description `rate_limit_exceeded` / `quota_exceeded` from Google. Retry after `Retry-After`. */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Upstream provider error */
+                502: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/calendar/colors": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Google Calendar colors
+         * @description Google's palette (`colors.get`): `event` colors are what an event's `color_id` means, `calendar` colors a calendar's. Works on the booking grant. Requires the `calendar` scope.
+         */
+        get: {
+            parameters: {
+                query: {
+                    connection_id: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Palette */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: {
+                                updated: string | null;
+                                event: {
+                                    id: string;
+                                    background: string;
+                                    foreground: string;
+                                }[];
+                                calendar: {
+                                    id: string;
+                                    background: string;
+                                    foreground: string;
+                                }[];
+                            };
+                            meta: components["schemas"]["Meta"];
+                        };
+                    };
+                };
+                /** @description Connection not ready / needs reconnection */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Validation error */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description `rate_limit_exceeded` / `quota_exceeded` from Google. Retry after `Retry-After`. */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Upstream provider error */
+                502: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/calendar/me": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The connected calendar account and its access
+         * @description Always answers, so a Partner can decide whether to re-consent: `full_access`, `missing_scopes`, `connect_scope_for_full_access` (`calendar_full`) and `granted_google_scopes` (the connection's stored Google grant). With full access it adds `primary_calendar` (its id is the account e-mail), `time_zone`, and — when the grant holds `calendar.settings.readonly` — the account's Calendar `settings` as key → value. Requires the `calendar` scope.
+         */
+        get: {
+            parameters: {
+                query: {
+                    connection_id: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Account */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: {
+                                connection_id: string;
+                                email: string | null;
+                                time_zone: string | null;
+                                primary_calendar: {
+                                    /** @description Calendar id; the primary calendar's is the account e-mail. */
+                                    id: string;
+                                    summary: string;
+                                    summary_override: string | null;
+                                    description: string | null;
+                                    time_zone: string | null;
+                                    primary: boolean;
+                                    /** @description owner | writer | reader | freeBusyReader. */
+                                    access_role: string | null;
+                                    background_color: string | null;
+                                    foreground_color: string | null;
+                                    color_id: string | null;
+                                    /** @description A booking calendar Atribu created for this connection. */
+                                    atribu_created: boolean;
+                                } | null;
+                                settings: {
+                                    [key: string]: string;
+                                } | null;
+                                full_access: boolean;
+                                missing_scopes: string[];
+                                connect_scope_for_full_access: string;
+                                granted_google_scopes: string[];
+                            };
+                            meta: components["schemas"]["Meta"];
+                        };
+                    };
+                };
+                /** @description Connection not ready / needs reconnection */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Validation error */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description `rate_limit_exceeded` / `quota_exceeded` from Google. Retry after `Retry-After`. */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Upstream provider error */
+                502: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/calendar/calendars": {
@@ -37579,7 +40554,9 @@ export interface paths {
                          *           "nameStatus": "APPROVED",
                          *           "accountMode": "LIVE",
                          *           "codeVerificationStatus": "VERIFIED",
-                         *           "throughputLevel": "STANDARD"
+                         *           "throughputLevel": "STANDARD",
+                         *           "coexistence": false,
+                         *           "coexistenceReadAt": "2026-08-28T00:00:00.000Z"
                          *         },
                          *         "issues": [],
                          *         "refreshedAt": "2026-08-28T00:00:00.000Z",
@@ -37906,6 +40883,214 @@ export interface paths {
                 };
                 /** @description Meta returned no display_phone_number, so the digest username cannot be determined */
                 502: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/whatsapp/calling/calls": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Place, answer, reject or end a WhatsApp call
+         * @description Proxies Meta's `POST /{phone-number-id}/calls` for a number whose calling is enabled in **Graph API mode** (calling on, SIP off) — the mode in which a person answers in a browser or app. Atribu is in the signalling path only: audio flows between your WebRTC peer and Meta's edge, and Atribu never relays or stores media. **The SDP** (it carries the network addresses of both call legs) is delivered once and never stored: it reaches your webhook subscription on the first delivery attempt of `call.status.updated` (`data.session.sdp`), and every copy Atribu keeps (webhook audit log, delivery log, queue) holds the event without it. A retry or a replay of that event therefore carries `data.session` with `sdp_redacted: true` and `sdp_redacted_bytes` instead of `sdp`: by then Meta's answer window has passed and the call can no longer be answered from it.
+         *
+         *     **Inbound:** the customer's SDP offer arrives on the `call.status.updated` webhook (`event: "connect"`, `data.session`). The customer's phone is already ringing by then; Meta allows about 30–60 seconds to `pre_accept` (recommended: it sets up media early) and `accept` with your peer's SDP answer, after which the customer sees "Not answered" and a `terminate` event follows.
+         *
+         *     **Outbound:** `connect` with your peer's SDP offer returns the new `call_id`; Meta's SDP answer arrives on `call.status.updated` (`event: "connect"`), followed by `event: "status"` RINGING / ACCEPTED / REJECTED. Needs the customer's call permission (see `GET /api/v1/whatsapp/calling/permissions`) and a payment method on the WhatsApp Business Account.
+         *
+         *     **Retries.** Atribu never retries an action. `connect` creates a call. An `Idempotency-Key` header on it is optional but recommended, with the same 24-hour mechanism as `POST /api/v1/messages`:
+         *     - A repeat of the key replays the first answer and its `call_id` without dialing again.
+         *     - A concurrent repeat answers 409, and a reused key for a different recipient answers 409.
+         *     - When Meta times out, answers 5xx, or answers without a call id, the call may exist, so `connect` answers 422 `send_outcome_unknown` with no retry hint. The same key replays THAT answer for 24 hours: to try again deliberately, use a new key. Learn the outcome from the `call.status.updated` webhook.
+         *
+         *     The other actions target an existing `call_id`, create nothing and are time-critical. Repeating one cannot ring anyone, a Meta 5xx or timeout on them stays a retryable error, and the key is ignored on them.
+         *
+         *     Meta's calling refusals (codes 138xxx, e.g. 138006 «no call permission») answer 422 with Meta's code. A number with calling off or in SIP mode is refused by Meta, and that refusal is returned. The number is cross-validated against the connection's WABA. The body is capped at 80 KB (413).
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: {
+                    /** @description Optional but recommended, `connect` only. One key per intended call, the same on every retry: within 24 h a repeat replays the first answer instead of placing a second call. A `send_outcome_unknown` answer is replayed too, so a deliberate new attempt needs a new key. Scoped to your API key. */
+                    "Idempotency-Key"?: string;
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["WhatsAppCallActionBody"];
+                };
+            };
+            responses: {
+                /** @description Meta accepted the action */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: {
+                                action: string;
+                                /** @description The call the action applied to; for `connect`, the id Meta assigned. */
+                                call_id: string | null;
+                                success: boolean;
+                            };
+                            meta: components["schemas"]["Meta"];
+                        };
+                    };
+                };
+                /** @description phone_number_id is not on this connection's WABA */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Missing scope or unauthorized connection */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Connection not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Connection not ready (no WhatsApp account row / missing token) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Validation error */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/whatsapp/calling/permissions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read whether a number may call a customer
+         * @description Proxies Meta's `GET /{phone-number-id}/call_permissions` and returns it verbatim: `permission.status` (`no_permission` | `temporary` | `permanent`) with its expiry, and per action (`send_call_permission_request`, `start_call`) whether it can be done now and the limits counted against it. A live read because Meta sends no webhook when a temporary (7-day) permission expires and resets the request limits on any connected call. Pass exactly one of `user_wa_id` or `recipient` (business-scoped user id). Request the permission with `POST /api/v1/messages` `content.type='call_permission_request'`; the answer arrives as `call.permission.updated`.
+         */
+        get: {
+            parameters: {
+                query: {
+                    connection_id: string;
+                    phone_number_id: string;
+                    /** @description The customer's WhatsApp number, digits only. */
+                    user_wa_id?: string;
+                    /** @description The customer's business-scoped user id (BSUID), instead of `user_wa_id`. */
+                    recipient?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Meta's permission state, verbatim */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: {
+                                [key: string]: unknown;
+                            };
+                            meta: components["schemas"]["Meta"];
+                        };
+                    };
+                };
+                /** @description phone_number_id is not on this connection's WABA */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Missing scope or unauthorized connection */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Connection not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Connection not ready (no WhatsApp account row / missing token) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Validation error */
+                422: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -45100,6 +48285,489 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/profiles/{profileId}/agency-access/{agencyWorkspaceId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Attach an agency to a profile you provisioned (app-authenticated)
+         * @description An agency workspace keeps one consolidated panel over profiles that live in the profiles' OWN workspaces. A grant is per profile: it never reaches another profile of the client workspace, never makes the agency a member of that workspace, and the client can remove it at any time.
+         *
+         *     **Preconditions:** the profile was provisioned by **your** app, and the agency workspace is one your app already has standing on (it provisioned a profile that lives there, or an earlier grant of yours points at it). Anything else answers `404 not_found`, identically.
+         *
+         *     **Idempotent.** `201` on the call that creates the grant, `200` on every replay.
+         */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description A profile THIS APP provisioned. Another app's profile, an unknown id, or a human-provisioned one all answer `404 not_found`, identically. */
+                    profileId: string;
+                    /** @description The agency's workspace. */
+                    agencyWorkspaceId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The agency already had access */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["AgencyAccessGrant"];
+                        };
+                    };
+                };
+                /** @description The agency now has access */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["AgencyAccessGrant"];
+                        };
+                    };
+                };
+                /** @description A path id is not a uuid */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example not_found */
+                                code: string;
+                                message: string;
+                                status: number;
+                                request_id: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Missing, malformed, unknown or suspended client credentials */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example not_found */
+                                code: string;
+                                message: string;
+                                status: number;
+                                request_id: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Unknown profile, another app's profile, or an agency workspace the app has no standing on */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example not_found */
+                                code: string;
+                                message: string;
+                                status: number;
+                                request_id: string;
+                            };
+                        };
+                    };
+                };
+                /** @description The agency workspace is the profile's own workspace */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example not_found */
+                                code: string;
+                                message: string;
+                                status: number;
+                                request_id: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Rate limited */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example not_found */
+                                code: string;
+                                message: string;
+                                status: number;
+                                request_id: string;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        post?: never;
+        /**
+         * Detach an agency from a profile you provisioned (app-authenticated)
+         * @description An agency workspace keeps one consolidated panel over profiles that live in the profiles' OWN workspaces. A grant is per profile: it never reaches another profile of the client workspace, never makes the agency a member of that workspace, and the client can remove it at any time.
+         *
+         *     Revokes the agency's grant on the profile. **Idempotent:** always `200`, with `revoked: false` when there was nothing to revoke.
+         */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description A profile THIS APP provisioned. Another app's profile, an unknown id, or a human-provisioned one all answer `404 not_found`, identically. */
+                    profileId: string;
+                    /** @description The agency's workspace. */
+                    agencyWorkspaceId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Detached, on this call or a previous one */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["AgencyAccessDetach"];
+                        };
+                    };
+                };
+                /** @description A path id is not a uuid */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example not_found */
+                                code: string;
+                                message: string;
+                                status: number;
+                                request_id: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Missing, malformed, unknown or suspended client credentials */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example not_found */
+                                code: string;
+                                message: string;
+                                status: number;
+                                request_id: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Unknown profile, another app's profile, or a human-provisioned one */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example not_found */
+                                code: string;
+                                message: string;
+                                status: number;
+                                request_id: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Rate limited */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example not_found */
+                                code: string;
+                                message: string;
+                                status: number;
+                                request_id: string;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspaceId}/agency-access": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the agencies that can reach this workspace's profiles
+         * @description An agency workspace keeps one consolidated panel over profiles that live in the profiles' OWN workspaces. A grant is per profile: it never reaches another profile of the client workspace, never makes the agency a member of that workspace, and the client can remove it at any time.
+         *
+         *     Owner or admin of the workspace. Session bearers only.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    workspaceId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Active grants, oldest first */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: {
+                                grants: components["schemas"]["AgencyAccessListItem"][];
+                            };
+                            meta: {
+                                /** @example uuid */
+                                workspace_id: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Unauthorized */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example not_found */
+                                code: string;
+                                message: string;
+                                status: number;
+                                request_id: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Not an owner or admin of this workspace */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example not_found */
+                                code: string;
+                                message: string;
+                                status: number;
+                                request_id: string;
+                            };
+                        };
+                    };
+                };
+                /** @description The workspace does not exist, or the caller is not an active member of it */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example not_found */
+                                code: string;
+                                message: string;
+                                status: number;
+                                request_id: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Rate limited */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example not_found */
+                                code: string;
+                                message: string;
+                                status: number;
+                                request_id: string;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspaceId}/agency-access/{agencyWorkspaceId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove an agency's access to this workspace's profiles
+         * @description An agency workspace keeps one consolidated panel over profiles that live in the profiles' OWN workspaces. A grant is per profile: it never reaches another profile of the client workspace, never makes the agency a member of that workspace, and the client can remove it at any time.
+         *
+         *     Revokes the agency's grant on **every** profile of this workspace, at once, and audits it in both workspaces. Owner only. **Idempotent:** `200` with an empty `revoked_profile_ids` when the agency had no access.
+         */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    workspaceId: string;
+                    agencyWorkspaceId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Removed, on this call or a previous one */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["AgencyAccessRevoke"];
+                            meta: {
+                                /** @example uuid */
+                                workspace_id: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Unauthorized */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example not_found */
+                                code: string;
+                                message: string;
+                                status: number;
+                                request_id: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Not an owner of this workspace */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example not_found */
+                                code: string;
+                                message: string;
+                                status: number;
+                                request_id: string;
+                            };
+                        };
+                    };
+                };
+                /** @description The workspace does not exist, or the caller is not an active member of it */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example not_found */
+                                code: string;
+                                message: string;
+                                status: number;
+                                request_id: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Rate limited */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example not_found */
+                                code: string;
+                                message: string;
+                                status: number;
+                                request_id: string;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/app-links": {
         parameters: {
             query?: never;
@@ -45118,7 +48786,7 @@ export interface paths {
                 query?: {
                     /** @description Your tenant id. */
                     external_ref?: string;
-                    status?: "active" | "revoked";
+                    status?: "active" | "revoked" | "converted";
                     /** @description Default 100, maximum 500. */
                     limit?: number;
                 };
@@ -59681,6 +63349,102 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/conversion-sync/ghl/recovered-leads": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Web leads recovered into GoHighLevel
+         * @description Lead recovery (#2976): 15 minutes after a tracker web lead with an email or phone, Atribu looks the person up in the profile's GoHighLevel location and, when they are not there, creates the contact with the tag `lead_recuperado_atribu`. This lists what happened to the profile's web leads in the last 30 days: whether recovery is on for the workspace, whether the GoHighLevel grant can create contacts, counts per state and the latest 50 rows. Ids and states only; a person's name is included only for a key that also holds `customers:read`. Recovered contacts never become a second lead or conversion and are never exported.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The profile's lead recovery state */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["ConversionSyncGhlRecoveredLeadsResponse"];
+                            meta: {
+                                /** @example uuid */
+                                profile_id: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Unauthorized */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example invalid_parameter */
+                                code: string;
+                                message: string;
+                                status: number;
+                                request_id: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Missing the exports:read scope */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example invalid_parameter */
+                                code: string;
+                                message: string;
+                                status: number;
+                                request_id: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Rate limited */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example invalid_parameter */
+                                code: string;
+                                message: string;
+                                status: number;
+                                request_id: string;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/conversion-sync/wiring": {
         parameters: {
             query?: never;
@@ -64519,7 +68283,7 @@ export interface paths {
         head?: never;
         /**
          * Edit a per-service Clean Dataset's route
-         * @description Replaces the named route fields (`label`, `ad_set_ids`, `landing_pages`) of the service Clean Dataset `key` (#2296). The key itself is immutable. `dry_run: true` writes nothing. A workspace owner or admin, or a key holding `exports:write`. Database only — no Meta call.
+         * @description Replaces the named route fields (`label`, `ad_set_ids`, `landing_pages`) of the service Clean Dataset `key` (#2296). The key itself is immutable. `dry_run: true` writes nothing. A workspace owner or admin, or a key holding `exports:write`. Database only — no Meta call. On a dataset dedicated to Sync Rules (`signal_rule_ids`) the route is a FILTER: with `ad_set_ids` or `landing_pages` set, it keeps only its rules' conversions whose ad set is listed, whose ad set optimizes on that dataset, or whose landing page it claims, and skips the rest as `platform_safe_dedicated_route_mismatch`; empty, it keeps every conversion of its rules. `pipeline_ids` is refused there.
          */
         patch: {
             parameters: {
@@ -78036,6 +81800,241 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/profile/source-of-record": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get the profile's source of record per outcome type
+         * @description Per Outcome type, the ONE system whose reports count in Atribu's numbers and are sent to the ad platforms (Meta, Google, TikTok). An outcome of that type from any other system is stored and visible (its conversion carries `suppressed_reason: not_source_of_record`, and the outcome feed says `source_of_record: false`) but is not counted and never sent. A type with no declaration behaves exactly as before.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The declaration, what it leaves out of the numbers, and what can be named */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["SourceOfRecordSettings"];
+                            meta: {
+                                /** @example uuid */
+                                profile_id: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Unauthorized */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example invalid_parameter */
+                                code: string;
+                                message: string;
+                                status: number;
+                                request_id: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Missing the exports:read (or export_rules:read) scope */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example invalid_parameter */
+                                code: string;
+                                message: string;
+                                status: number;
+                                request_id: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Rate limited */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example invalid_parameter */
+                                code: string;
+                                message: string;
+                                status: number;
+                                request_id: string;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        /**
+         * Declare the source of record for outcome types
+         * @description Sets or clears the Source of Record for the Outcome types named in `sources`; other types keep their value. `{"kind":"app"}` without `app_id` names the calling app. A change re-evaluates the profile's past outcomes in one full replay (`replay_queued`): outcomes of a declared type from another system stop counting, and outcomes that are of record again count again. Exports follow the setting from the next run: an unsent export of a non-record outcome is never sent; what already reached a platform stays sent.
+         *
+         *     Errors: `400 invalid_parameter` for a malformed body or source; `422 validation_error` for `lead_created` / `form_submitted` (a lead's source is always where the submission was born), for an app that does not report outcomes for this profile, and for more than 50 types.
+         *
+         *     **A linked app** (one the profile's owner linked as a guest, holding `source_of_record:declare`, which only a link with linked sales turned on mints) writes in a narrow mode, all or nothing: it names only itself, only for outcome types it reports, and withdraws only its own declaration (`403 forbidden`, `linked_profile_owner_managed: …`, otherwise). A type the owner already declared for another source answers `409 invalid_state` starting `source_of_record_owner_declared:`; the owner's choice stands and nothing is written.
+         */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["SourceOfRecordUpdate"];
+                };
+            };
+            responses: {
+                /** @description The setting after the call, plus whether it changed and the replay outcome */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["SourceOfRecordUpdateResult"];
+                            meta: {
+                                /** @example uuid */
+                                profile_id: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Malformed body or source */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example invalid_parameter */
+                                code: string;
+                                message: string;
+                                status: number;
+                                request_id: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Unauthorized */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example invalid_parameter */
+                                code: string;
+                                message: string;
+                                status: number;
+                                request_id: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Missing the exports:write (or source_of_record:declare) scope, or a linked app naming something other than itself */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example invalid_parameter */
+                                code: string;
+                                message: string;
+                                status: number;
+                                request_id: string;
+                            };
+                        };
+                    };
+                };
+                /** @description `invalid_state`, `source_of_record_owner_declared:` — a linked app asked for a type the owner declared for another source. Nothing was written. */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example invalid_parameter */
+                                code: string;
+                                message: string;
+                                status: number;
+                                request_id: string;
+                            };
+                        };
+                    };
+                };
+                /** @description `validation_error`: a lead type, an app that does not report outcomes for this profile, or more than 50 types */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example invalid_parameter */
+                                code: string;
+                                message: string;
+                                status: number;
+                                request_id: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Rate limited */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example invalid_parameter */
+                                code: string;
+                                message: string;
+                                status: number;
+                                request_id: string;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/profile/revenue-scope": {
         parameters: {
             query?: never;
@@ -78591,6 +82590,220 @@ export interface paths {
                 };
                 /** @description Missing the goals:write scope */
                 403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example invalid_parameter */
+                                code: string;
+                                message: string;
+                                status: number;
+                                request_id: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Rate limited */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example invalid_parameter */
+                                code: string;
+                                message: string;
+                                status: number;
+                                request_id: string;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        trace?: never;
+    };
+    "/api/v1/profile/crm-lines": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the CRM pipelines and the line of business each is paired with
+         * @description For a profile on GoHighLevel: every CRM pipeline (id, name, stage count) with the line of business (the consumer app's own key and label) it is paired with, `null` for the unpaired ones, and the lines in use. An app seeds its lines from the pipeline names listed here and pairs them with `PATCH`. `outcome.recorded` events carry the paired line as `data.crm.line_key`. A profile nobody paired reads every pipeline unpaired and its events carry `line_key: null`.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The profile's pipelines and their lines */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["CrmLines"];
+                            meta: {
+                                /** @example uuid */
+                                profile_id: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Unauthorized */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example invalid_parameter */
+                                code: string;
+                                message: string;
+                                status: number;
+                                request_id: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Missing the analytics:read scope */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example invalid_parameter */
+                                code: string;
+                                message: string;
+                                status: number;
+                                request_id: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Rate limited */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example invalid_parameter */
+                                code: string;
+                                message: string;
+                                status: number;
+                                request_id: string;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Pair CRM pipelines with the app's lines of business
+         * @description Sets or clears (`line_key: null`) the line each named pipeline belongs to. Several pipelines may pair with one line; a pipeline pairs with one. Pipelines left out keep their pairing. All-or-nothing on validation: an unknown pipeline id refuses the whole request (422). Atribu is the source of truth: the app and the workspace's members edit the same pairing. Applies to events recorded from now on and to replays; nothing already sent is changed.
+         */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["CrmLinesUpdate"];
+                };
+            };
+            responses: {
+                /** @description The pipelines and their lines after the change */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["CrmLines"];
+                            meta: {
+                                /** @example uuid */
+                                profile_id: string;
+                            };
+                        };
+                    };
+                };
+                /** @description A malformed body, pipeline id, line key or label, or a pipeline named twice */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example invalid_parameter */
+                                code: string;
+                                message: string;
+                                status: number;
+                                request_id: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Unauthorized */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example invalid_parameter */
+                                code: string;
+                                message: string;
+                                status: number;
+                                request_id: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Missing the goals:write scope */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example invalid_parameter */
+                                code: string;
+                                message: string;
+                                status: number;
+                                request_id: string;
+                            };
+                        };
+                    };
+                };
+                /** @description A pipeline id the profile's CRM does not list */
+                422: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -95276,14 +99489,14 @@ export interface components {
             source_kind: "conversion_definition" | "pipeline_stage_transition";
             /** @description The `conversion_definitions` id a `conversion_definition` rule maps. Null on a pipeline rule. */
             source_ref_id: string | null;
-            /** @description `to_stage` / `from_stage` / `external_source` on a pipeline rule; `fixed_value` + `fixed_currency` on a `fixed_value` rule. `closed_won_requires_payment` (boolean, default `true`): a `closed_won` event waits for a confirmed `payment_received` of the same customer before it ships to Meta or Google (held as `closed_won_no_payment_confirmed`); `false` ships it without one — for a sale recorded only as won. Booking filter, on a rule over a booking conversion (`appointment_booked`, `slot_selected`) or its attendance (`appointment_attended`, `appointment_no_show` — filtered on the appointment's own calendar and source; a pipeline-stage `showed` / `no_show` carries no calendar, so `calendar_ids` holds it): `calendar_ids` (string[], GHL calendar ids — or a vanity-link calendar slug — from `GET /api/v1/exports/rules/booking-calendars`) sends only bookings on those calendars, empty or absent = all; `exclude_staff_created` (boolean, default `false`) drops bookings a staff member made inside GHL (source `mobile_app`, `contactdetails_page`, `opportunity_page`, `google_calendar`). `booking_sources` (string[], the GHL appointment `source`: `booking_widget` = the calendar widget embedded on a site, `calendar_page` = GHL's hosted calendar page, `workflow`, …) sends only bookings made there, empty or absent = all; a tracker widget booking and every `slot_selected` count as `booking_widget`. A filtered booking is held as `booking_calendar_not_selected` / `booking_staff_created` / `booking_source_not_selected`; other event types of the definition are never filtered. Amount filter, on a rule over a conversion that carries an amount (revenue_type `cash` or `gross`, e.g. `payment_received`): `value_min` / `value_max` (numbers, inclusive), `value_in` (number[], only these exact amounts), `value_not_in` (number[], never these), `value_currency` (ISO 4217; a conversion in another currency does not match). Compared with the conversion's ORIGINAL amount in its original currency; a conversion with no amount never matches an active filter. A filtered payment is held as `amount_out_of_range` / `amount_currency_mismatch` / `amount_missing`. Product filter, on the same value-bearing rules: `description_patterns` (string[], ≤ 50 patterns of ≤ 200 characters) sends only payments whose product text (`raw_data.description`, or a Mercado Pago `additional_info.items[].title`) matches a pattern — case- and accent-insensitive, a substring unless the pattern carries `*` / `?`, which makes it a glob over the whole text; a payment with no product text never matches. Held as `description_not_matched`. The filters may be combined. Consented-visit requirement, on a conversion-definition rule: `require_consented_site_visit: true` sends a conversion only when the same person (its customer profile, any visitor id linked to it, or its own visitor id) has a browser-tracker event BEFORE it whose latest consent record grants ads (an explicit consent, a CMP or TCF signal — not the default of consent mode `off`); `site_hosts` (string[], e.g. `www.example.com`; a leading `www.` is ignored) limits that to visits on those hosts, absent = any host. Otherwise held as `no_consented_site_visit` and re-checked while still inside the platform window. Qualification filter, on a rule over a booking conversion or `lead_created` (a lead's contact is the GHL contact the lead row was written from, else the customer's GHL contact): `contact_field_conditions` (≤ 10 of `{ field_id, operator, values }`, all must hold; `field_id` a GHL contact custom field id from `GET /api/v1/exports/rules/booking-fields`; `operator` `in` = one of the contact's values is in `values`, `eq` = exactly the one value, `not_in` = none of them; compared trimmed and case-insensitively; an unanswered field fails `in` / `eq` and passes `not_in`) sends only bookings whose GHL contact matches. The answers Atribu holds are used first; what they cannot decide is looked up in GHL (`GET /contacts/:id`) at send time. Held as `booking_not_qualified`; a failed lookup is held as `booking_qualification_lookup_failed` and a booking with no GHL contact as `booking_qualification_no_contact`, both re-checked while still inside the platform window — never sent unqualified. Contact origin filter, on a conversion-definition rule (every event type): `contact_origin` (`{ form_ids?: string[], tags?: string[] }`, at least one entry) sends only people whose GoHighLevel contact was CREATED by a submission of one of `form_ids` (GHL form, survey or calendar ids — a calendar's booking form records its calendar id), or, for a contact no GHL form created (an app posting through the API), that carries one of `tags`; a contact a staff member created is never sent. Read from the contact's `attributionSource` and confirmed with `GET /contacts/:id` (`createdBy`) when that cannot decide — always for the tag leg. A form-created contact never reaches the tag leg, so two rules — one by form, one by tag — never select the same person. Held as `contact_origin_not_selected`; `contact_origin_lookup_failed` / `contact_origin_no_contact` are re-checked while still inside the platform window. The preview does not apply it. Origin exclusion, on a conversion-definition rule (every event type, every destination): `exclude_external_sources` (string[], values of the conversion's `external_source`: `fintoc`, `getnet`, `gohighlevel`, `instagram`, `manual`, `mercadopago`, `offline_sales`, `shopify`, `stripe`, `transbank_webpay`, `whatsapp`) never sends a conversion recorded by one of those sources — e.g. `["whatsapp"]` keeps click-to-WhatsApp leads out of a website Lead rule; empty or absent = every source. Held as `external_source_excluded`; the preview applies it. 422 on an unknown source or on a pipeline rule (which names its CRM with `external_source`). */
+            /** @description `to_stage` / `from_stage` / `external_source` on a pipeline rule; `fixed_value` + `fixed_currency` on a `fixed_value` rule. `closed_won_requires_payment` (boolean, default `true`): a `closed_won` event waits for a confirmed `payment_received` of the same customer before it ships to Meta or Google (held as `closed_won_no_payment_confirmed`); `false` ships it without one — for a sale recorded only as won. Booking filter, on a rule over a booking conversion (`appointment_booked`, `slot_selected`) or its attendance (`appointment_attended`, `appointment_no_show` — filtered on the appointment's own calendar and source; a pipeline-stage `showed` / `no_show` carries no calendar, so `calendar_ids` holds it): `calendar_ids` (string[], GHL calendar ids — or a vanity-link calendar slug — from `GET /api/v1/exports/rules/booking-calendars`) sends only bookings on those calendars, empty or absent = all; `exclude_staff_created` (boolean, default `false`) drops bookings a staff member made inside GHL (source `mobile_app`, `contactdetails_page`, `opportunity_page`, `google_calendar`). `booking_sources` (string[], the GHL appointment `source`: `booking_widget` = the calendar widget embedded on a site, `calendar_page` = GHL's hosted calendar page, `workflow`, …) sends only bookings made there, empty or absent = all; a tracker widget booking and every `slot_selected` count as `booking_widget`. A filtered booking is held as `booking_calendar_not_selected` / `booking_staff_created` / `booking_source_not_selected`; other event types of the definition are never filtered. Amount filter, on a rule over a conversion that carries an amount (revenue_type `cash` or `gross`, e.g. `payment_received`): `value_min` / `value_max` (numbers, inclusive), `value_in` (number[], only these exact amounts), `value_not_in` (number[], never these), `value_currency` (ISO 4217; a conversion in another currency does not match). Compared with the conversion's ORIGINAL amount in its original currency; a conversion with no amount never matches an active filter. A filtered payment is held as `amount_out_of_range` / `amount_currency_mismatch` / `amount_missing`. Product filter, on the same value-bearing rules: `description_patterns` (string[], ≤ 50 patterns of ≤ 200 characters) sends only payments whose product text (`raw_data.description`, or a Mercado Pago `additional_info.items[].title`) matches a pattern — case- and accent-insensitive, a substring unless the pattern carries `*` / `?`, which makes it a glob over the whole text; a payment with no product text never matches. Held as `description_not_matched`. The filters may be combined. Consented-visit requirement, on a conversion-definition rule: `require_consented_site_visit: true` sends a conversion only when the same person (its customer profile, any visitor id linked to it, or its own visitor id) has a browser-tracker event BEFORE it whose latest consent record grants ads (an explicit consent, a CMP or TCF signal — not the default of consent mode `off`); `site_hosts` (string[], e.g. `www.example.com`; a leading `www.` is ignored) limits that to visits on those hosts, absent = any host. Otherwise held as `no_consented_site_visit` and re-checked while still inside the platform window. Qualification filter, on a rule over a booking conversion or `lead_created` (a lead's contact is the GHL contact the lead row was written from, else the customer's GHL contact): `contact_field_conditions` (≤ 10 of `{ field_id, operator, values }`, all must hold; `field_id` a GHL contact custom field id from `GET /api/v1/exports/rules/booking-fields`; `operator` `in` = one of the contact's values is in `values`, `eq` = exactly the one value, `not_in` = none of them; compared trimmed and case-insensitively; an unanswered field fails `in` / `eq` and passes `not_in`) sends only bookings whose GHL contact matches. The answers Atribu holds are used first; what they cannot decide is looked up in GHL (`GET /contacts/:id`) at send time. Held as `booking_not_qualified`; a failed lookup is held as `booking_qualification_lookup_failed` and a booking with no GHL contact as `booking_qualification_no_contact`, both re-checked while still inside the platform window — never sent unqualified. Contact origin filter, on a conversion-definition rule (every event type): `contact_origin` (`{ form_ids?: string[], tags?: string[] }`, at least one entry) sends only people whose GoHighLevel contact was CREATED by a submission of one of `form_ids` (GHL form, survey or calendar ids — a calendar's booking form records its calendar id), or, for a contact no GHL form created (an app posting through the API), that carries one of `tags`; a contact a staff member created is never sent. Read from the contact's `attributionSource` and confirmed with `GET /contacts/:id` (`createdBy`) when that cannot decide — always for the tag leg. A form-created contact never reaches the tag leg, so two rules — one by form, one by tag — never select the same person. Held as `contact_origin_not_selected`; `contact_origin_lookup_failed` / `contact_origin_no_contact` are re-checked while still inside the platform window. The preview does not apply it. Origin exclusion, on a conversion-definition rule (every event type, every destination): `exclude_external_sources` (string[], values of the conversion's `external_source`: `fintoc`, `getnet`, `gohighlevel`, `instagram`, `manual`, `mercadopago`, `offline_sales`, `shopify`, `stripe`, `transbank_webpay`, `whatsapp`) never sends a conversion recorded by one of those sources — e.g. `["whatsapp"]` keeps click-to-WhatsApp leads out of a website Lead rule; empty or absent = every source. Held as `external_source_excluded`; the preview applies it. 422 on an unknown source or on a pipeline rule (which names its CRM with `external_source`). Writer-app exclusion, same rule kind: `exclude_writer_apps` (string[], app ids — `oauth_apps.id`) never sends an event that app posted through `POST /api/v1/events` (an app's key stamps its id on every event it writes), and does not touch the browser tracker's events, which share `external_source` `manual` with the API; an event whose writer is unknown (written before the writer was recorded and not provable) is never excluded. Held as `external_source_excluded`; the preview applies it. 422 on a malformed id or on a pipeline rule. */
             source_config: {
                 [key: string]: unknown;
             };
             /** @enum {string} */
             trigger_mode: "event_recorded" | "stage_entered" | "stage_exited";
             /**
-             * @description Per-destination toggle. A rule with no enabled destination produces no candidates. `meta_capi.dry_run: true` (#2689) puts the rule's Meta lane in DRY RUN: every conversion runs the whole export pass and is recorded in the deliveries ledger with the exact payload Meta would have received, as `status: "skipped"`, `skip_reason: "meta_dry_run"` — nothing is posted to Meta. Compare it with the dataset's own count for an event with `GET /api/v1/conversion-sync/meta-parity`. A dry-run row is terminal: switching dry run off sends only conversions after the switch (it moves `export_from`, like any `destinations` change), never the dry-run backlog. Only `meta_capi` takes `dry_run` (422 elsewhere — a Google Ads destination's dry run is its `destination_config.dry_run`).
+             * @description Per-destination toggle. A rule with no enabled destination produces no candidates. `meta_capi.dry_run: true` (#2689) puts the rule's Meta lane in DRY RUN: every conversion runs the whole export pass and is recorded in the deliveries ledger with the exact payload Meta would have received, as `status: "skipped"`, `skip_reason: "meta_dry_run"` — nothing is posted to Meta. Compare it with the dataset's own count for an event with `GET /api/v1/conversion-sync/meta-parity`. A dry-run row is terminal: switching dry run off sends only conversions after the switch (it moves `export_from`, like any `destinations` change), never the dry-run backlog. Only `meta_capi` takes `dry_run` (422 elsewhere — a Google Ads destination's dry run is its `destination_config.dry_run`). `meta_capi.ad_set_dataset_only: true` sends the rule's conversion to Meta ONLY through the dataset its credited ad set chooses on a Platform-Safe profile: a Clean Dataset whose route lists the ad set, or the dataset the ad set optimizes on. No landing, pipeline or default fallback, and no other Meta destination: a conversion with no such ad set (organic, direct, a Google click, a messaging ad set that optimizes on a page and not a dataset) is held as `platform_safe_no_ad_set_dataset` and nothing goes to Meta — also on a profile with a single Clean Dataset. Absent or `false` = today's routing, fallbacks included. A boolean, `meta_capi` only (422 otherwise).
              * @example {
              *       "meta_capi": {
              *         "enabled": true
@@ -95357,6 +99570,8 @@ export interface components {
              * @example 2026-10-27T16:05:00.000Z
              */
             export_from: string | null;
+            /** @description The app whose key created this rule through `POST /api/v1/exports/rules/ensure`; null for a rule a person or a workspace key created. The profile owner sees and edits it like any other rule. */
+            created_by_app_id: string | null;
             created_at: string;
             updated_at: string;
             /** @description Deliveries this rule produced in the last 7 days. An ENABLED rule sitting at zero is the most common broken state on this surface — it usually means the destination is disabled, the definition matches nothing, or the Meta event has no working Custom Conversion. */
@@ -95388,7 +99603,7 @@ export interface components {
              * @description REQUIRED for a `conversion_definition` rule: the `conversion_definitions` id it maps.
              */
             source_ref_id?: string | null;
-            /** @description Pipeline rule: a `stage_entered` rule fires on entering `to_stage` (required); an optional `from_stage` narrows it to entering FROM that stage, which must be another stage of the same pipeline (422 otherwise). A `stage_exited` rule fires on leaving `from_stage` (required); an optional `to_stage` narrows it to leaving towards that stage. `fixed_value` + `fixed_currency` on a `fixed_value` rule. `closed_won_requires_payment` (boolean, default `true`): `false` lets this rule's `closed_won` events ship to Meta and Google without a confirmed `payment_received` of the same customer. Booking filter, on a rule over a booking conversion (`appointment_booked`, `slot_selected`) or its attendance (`appointment_attended`, `appointment_no_show` — filtered on the appointment's own calendar and source; a pipeline-stage `showed` / `no_show` carries no calendar, so `calendar_ids` holds it): `calendar_ids` (string[], GHL calendar ids — or a vanity-link calendar slug — from `GET /api/v1/exports/rules/booking-calendars`) sends only bookings on those calendars, empty or absent = all; `exclude_staff_created` (boolean, default `false`) drops bookings a staff member made inside GHL (source `mobile_app`, `contactdetails_page`, `opportunity_page`, `google_calendar`). `booking_sources` (string[], the GHL appointment `source`: `booking_widget` = the calendar widget embedded on a site, `calendar_page` = GHL's hosted calendar page, `workflow`, …) sends only bookings made there, empty or absent = all; a tracker widget booking and every `slot_selected` count as `booking_widget`. A filtered booking is held as `booking_calendar_not_selected` / `booking_staff_created` / `booking_source_not_selected`; other event types of the definition are never filtered. Amount filter, on a rule over a conversion that carries an amount (revenue_type `cash` or `gross`, e.g. `payment_received`): `value_min` / `value_max` (numbers, inclusive), `value_in` (number[], only these exact amounts), `value_not_in` (number[], never these), `value_currency` (ISO 4217; a conversion in another currency does not match). Compared with the conversion's ORIGINAL amount in its original currency; a conversion with no amount never matches an active filter. A filtered payment is held as `amount_out_of_range` / `amount_currency_mismatch` / `amount_missing`. Product filter, on the same value-bearing rules: `description_patterns` (string[], ≤ 50 patterns of ≤ 200 characters) sends only payments whose product text (`raw_data.description`, or a Mercado Pago `additional_info.items[].title`) matches a pattern — case- and accent-insensitive, a substring unless the pattern carries `*` / `?`, which makes it a glob over the whole text; a payment with no product text never matches. Held as `description_not_matched`. The filters may be combined. Consented-visit requirement, on a conversion-definition rule: `require_consented_site_visit: true` sends a conversion only when the same person (its customer profile, any visitor id linked to it, or its own visitor id) has a browser-tracker event BEFORE it whose latest consent record grants ads (an explicit consent, a CMP or TCF signal — not the default of consent mode `off`); `site_hosts` (string[], e.g. `www.example.com`; a leading `www.` is ignored) limits that to visits on those hosts, absent = any host. Otherwise held as `no_consented_site_visit` and re-checked while still inside the platform window. Qualification filter, on a rule over a booking conversion or `lead_created` (a lead's contact is the GHL contact the lead row was written from, else the customer's GHL contact): `contact_field_conditions` (≤ 10 of `{ field_id, operator, values }`, all must hold; `field_id` a GHL contact custom field id from `GET /api/v1/exports/rules/booking-fields`; `operator` `in` = one of the contact's values is in `values`, `eq` = exactly the one value, `not_in` = none of them; compared trimmed and case-insensitively; an unanswered field fails `in` / `eq` and passes `not_in`) sends only bookings whose GHL contact matches. The answers Atribu holds are used first; what they cannot decide is looked up in GHL (`GET /contacts/:id`) at send time. Held as `booking_not_qualified`; a failed lookup is held as `booking_qualification_lookup_failed` and a booking with no GHL contact as `booking_qualification_no_contact`, both re-checked while still inside the platform window — never sent unqualified. Contact origin filter, on a conversion-definition rule (every event type): `contact_origin` (`{ form_ids?: string[], tags?: string[] }`, at least one entry) sends only people whose GoHighLevel contact was CREATED by a submission of one of `form_ids` (GHL form, survey or calendar ids — a calendar's booking form records its calendar id), or, for a contact no GHL form created (an app posting through the API), that carries one of `tags`; a contact a staff member created is never sent. Read from the contact's `attributionSource` and confirmed with `GET /contacts/:id` (`createdBy`) when that cannot decide — always for the tag leg. A form-created contact never reaches the tag leg, so two rules — one by form, one by tag — never select the same person. Held as `contact_origin_not_selected`; `contact_origin_lookup_failed` / `contact_origin_no_contact` are re-checked while still inside the platform window. The preview does not apply it. Origin exclusion, on a conversion-definition rule (every event type, every destination): `exclude_external_sources` (string[], values of the conversion's `external_source`: `fintoc`, `getnet`, `gohighlevel`, `instagram`, `manual`, `mercadopago`, `offline_sales`, `shopify`, `stripe`, `transbank_webpay`, `whatsapp`) never sends a conversion recorded by one of those sources — e.g. `["whatsapp"]` keeps click-to-WhatsApp leads out of a website Lead rule; empty or absent = every source. Held as `external_source_excluded`; the preview applies it. 422 on an unknown source or on a pipeline rule (which names its CRM with `external_source`). A change to any filter restarts the rule's `export_from`. Refused (422) on a pipeline rule or when malformed; the amount filter also when `value_min` > `value_max` or the definition carries no amount. A PATCH replaces the whole object — resend every key you keep. */
+            /** @description Pipeline rule: a `stage_entered` rule fires on entering `to_stage` (required); an optional `from_stage` narrows it to entering FROM that stage, which must be another stage of the same pipeline (422 otherwise). A `stage_exited` rule fires on leaving `from_stage` (required); an optional `to_stage` narrows it to leaving towards that stage. `fixed_value` + `fixed_currency` on a `fixed_value` rule. `closed_won_requires_payment` (boolean, default `true`): `false` lets this rule's `closed_won` events ship to Meta and Google without a confirmed `payment_received` of the same customer. Booking filter, on a rule over a booking conversion (`appointment_booked`, `slot_selected`) or its attendance (`appointment_attended`, `appointment_no_show` — filtered on the appointment's own calendar and source; a pipeline-stage `showed` / `no_show` carries no calendar, so `calendar_ids` holds it): `calendar_ids` (string[], GHL calendar ids — or a vanity-link calendar slug — from `GET /api/v1/exports/rules/booking-calendars`) sends only bookings on those calendars, empty or absent = all; `exclude_staff_created` (boolean, default `false`) drops bookings a staff member made inside GHL (source `mobile_app`, `contactdetails_page`, `opportunity_page`, `google_calendar`). `booking_sources` (string[], the GHL appointment `source`: `booking_widget` = the calendar widget embedded on a site, `calendar_page` = GHL's hosted calendar page, `workflow`, …) sends only bookings made there, empty or absent = all; a tracker widget booking and every `slot_selected` count as `booking_widget`. A filtered booking is held as `booking_calendar_not_selected` / `booking_staff_created` / `booking_source_not_selected`; other event types of the definition are never filtered. Amount filter, on a rule over a conversion that carries an amount (revenue_type `cash` or `gross`, e.g. `payment_received`): `value_min` / `value_max` (numbers, inclusive), `value_in` (number[], only these exact amounts), `value_not_in` (number[], never these), `value_currency` (ISO 4217; a conversion in another currency does not match). Compared with the conversion's ORIGINAL amount in its original currency; a conversion with no amount never matches an active filter. A filtered payment is held as `amount_out_of_range` / `amount_currency_mismatch` / `amount_missing`. Product filter, on the same value-bearing rules: `description_patterns` (string[], ≤ 50 patterns of ≤ 200 characters) sends only payments whose product text (`raw_data.description`, or a Mercado Pago `additional_info.items[].title`) matches a pattern — case- and accent-insensitive, a substring unless the pattern carries `*` / `?`, which makes it a glob over the whole text; a payment with no product text never matches. Held as `description_not_matched`. The filters may be combined. Consented-visit requirement, on a conversion-definition rule: `require_consented_site_visit: true` sends a conversion only when the same person (its customer profile, any visitor id linked to it, or its own visitor id) has a browser-tracker event BEFORE it whose latest consent record grants ads (an explicit consent, a CMP or TCF signal — not the default of consent mode `off`); `site_hosts` (string[], e.g. `www.example.com`; a leading `www.` is ignored) limits that to visits on those hosts, absent = any host. Otherwise held as `no_consented_site_visit` and re-checked while still inside the platform window. Qualification filter, on a rule over a booking conversion or `lead_created` (a lead's contact is the GHL contact the lead row was written from, else the customer's GHL contact): `contact_field_conditions` (≤ 10 of `{ field_id, operator, values }`, all must hold; `field_id` a GHL contact custom field id from `GET /api/v1/exports/rules/booking-fields`; `operator` `in` = one of the contact's values is in `values`, `eq` = exactly the one value, `not_in` = none of them; compared trimmed and case-insensitively; an unanswered field fails `in` / `eq` and passes `not_in`) sends only bookings whose GHL contact matches. The answers Atribu holds are used first; what they cannot decide is looked up in GHL (`GET /contacts/:id`) at send time. Held as `booking_not_qualified`; a failed lookup is held as `booking_qualification_lookup_failed` and a booking with no GHL contact as `booking_qualification_no_contact`, both re-checked while still inside the platform window — never sent unqualified. Contact origin filter, on a conversion-definition rule (every event type): `contact_origin` (`{ form_ids?: string[], tags?: string[] }`, at least one entry) sends only people whose GoHighLevel contact was CREATED by a submission of one of `form_ids` (GHL form, survey or calendar ids — a calendar's booking form records its calendar id), or, for a contact no GHL form created (an app posting through the API), that carries one of `tags`; a contact a staff member created is never sent. Read from the contact's `attributionSource` and confirmed with `GET /contacts/:id` (`createdBy`) when that cannot decide — always for the tag leg. A form-created contact never reaches the tag leg, so two rules — one by form, one by tag — never select the same person. Held as `contact_origin_not_selected`; `contact_origin_lookup_failed` / `contact_origin_no_contact` are re-checked while still inside the platform window. The preview does not apply it. Origin exclusion, on a conversion-definition rule (every event type, every destination): `exclude_external_sources` (string[], values of the conversion's `external_source`: `fintoc`, `getnet`, `gohighlevel`, `instagram`, `manual`, `mercadopago`, `offline_sales`, `shopify`, `stripe`, `transbank_webpay`, `whatsapp`) never sends a conversion recorded by one of those sources — e.g. `["whatsapp"]` keeps click-to-WhatsApp leads out of a website Lead rule; empty or absent = every source. Held as `external_source_excluded`; the preview applies it. 422 on an unknown source or on a pipeline rule (which names its CRM with `external_source`). Writer-app exclusion, same rule kind: `exclude_writer_apps` (string[], app ids — `oauth_apps.id`) never sends an event that app posted through `POST /api/v1/events` (an app's key stamps its id on every event it writes), and does not touch the browser tracker's events, which share `external_source` `manual` with the API; an event whose writer is unknown (written before the writer was recorded and not provable) is never excluded. Held as `external_source_excluded`; the preview applies it. 422 on a malformed id or on a pipeline rule. A change to any filter restarts the rule's `export_from`. Refused (422) on a pipeline rule or when malformed; the amount filter also when `value_min` > `value_max` or the definition carries no amount. A PATCH replaces the whole object — resend every key you keep. */
             source_config?: {
                 [key: string]: unknown;
             };
@@ -95398,7 +99613,7 @@ export interface components {
             archived_at?: string | null;
             priority?: number;
             /**
-             * @description Per-destination toggle, replaced whole by a PATCH. `meta_capi.dry_run: true` (#2689) puts the rule's Meta lane in DRY RUN: every conversion runs the whole export pass and is recorded in the deliveries ledger with the exact payload Meta would have received, as `status: "skipped"`, `skip_reason: "meta_dry_run"` — nothing is posted to Meta. Compare it with the dataset's own count for an event with `GET /api/v1/conversion-sync/meta-parity`. A dry-run row is terminal: switching dry run off sends only conversions after the switch (it moves `export_from`, like any `destinations` change), never the dry-run backlog. Only `meta_capi` takes `dry_run` (422 elsewhere — a Google Ads destination's dry run is its `destination_config.dry_run`).
+             * @description Per-destination toggle, replaced whole by a PATCH. `meta_capi.dry_run: true` (#2689) puts the rule's Meta lane in DRY RUN: every conversion runs the whole export pass and is recorded in the deliveries ledger with the exact payload Meta would have received, as `status: "skipped"`, `skip_reason: "meta_dry_run"` — nothing is posted to Meta. Compare it with the dataset's own count for an event with `GET /api/v1/conversion-sync/meta-parity`. A dry-run row is terminal: switching dry run off sends only conversions after the switch (it moves `export_from`, like any `destinations` change), never the dry-run backlog. Only `meta_capi` takes `dry_run` (422 elsewhere — a Google Ads destination's dry run is its `destination_config.dry_run`). `meta_capi.ad_set_dataset_only: true` sends the rule's conversion to Meta ONLY through the dataset its credited ad set chooses on a Platform-Safe profile: a Clean Dataset whose route lists the ad set, or the dataset the ad set optimizes on. No landing, pipeline or default fallback, and no other Meta destination: a conversion with no such ad set (organic, direct, a Google click, a messaging ad set that optimizes on a page and not a dataset) is held as `platform_safe_no_ad_set_dataset` and nothing goes to Meta — also on a profile with a single Clean Dataset. Absent or `false` = today's routing, fallbacks included. A boolean, `meta_capi` only (422 otherwise).
              * @example {
              *       "meta_capi": {
              *         "enabled": true,
@@ -97250,6 +101465,11 @@ export interface components {
                  */
                 required_scopes?: string[];
                 /**
+                 * @description Present on `calendar_scope_missing`: the OAuth connect scope that adds what is missing (`calendar_full`). Send the person through `/oauth/authorize` with it to re-consent the same connection.
+                 * @example calendar_full
+                 */
+                connect_scope?: string;
+                /**
                  * @description #1776 — a stable, machine-readable refinement of a SHARED class code that cannot be renamed (`forbidden`, `unauthorized`, `rate_limit_exceeded`, `provider_error`, `invalid_request`, `invalid_state`): which case of that class this is (e.g. `forbidden` + `meta_permission_denied` vs `forbidden` + `applied_by_not_allowed`). THE RULE: a refusal specific to one resource gets its OWN `code` (`campaign_not_found`, `campaign_not_pausable`), never a generic code plus a reason — branch on `code` first, and use `reason` only to pick copy within a shared class. Absent when the refusal has one case.
                  * @example meta_permission_denied
                  */
@@ -97798,6 +102018,39 @@ export interface components {
              */
             workspace_archived: boolean;
         };
+        AgencyAccessGrant: {
+            /** @example uuid */
+            grant_id: string;
+            /** @example uuid */
+            profile_id: string;
+            /** @example uuid */
+            agency_workspace_id: string;
+            /** @description `true` on the call that created the grant, `false` on a replay. */
+            created: boolean;
+        };
+        AgencyAccessDetach: {
+            /** @example uuid */
+            profile_id: string;
+            /** @example uuid */
+            agency_workspace_id: string;
+            /** @description `true` when an active grant was revoked by this call, `false` on a replay. */
+            revoked: boolean;
+        };
+        AgencyAccessListItem: {
+            grant_id: string;
+            profile_id: string;
+            profile_name: string | null;
+            agency_workspace_id: string;
+            agency_workspace_name: string | null;
+            /** @enum {string} */
+            source: "profile_move" | "client_owner" | "app" | "operator";
+            granted_at: string;
+        };
+        AgencyAccessRevoke: {
+            agency_workspace_id: string;
+            /** @description The profiles of this workspace the agency no longer reaches. Empty on a replay. */
+            revoked_profile_ids: string[];
+        };
         AppLink: {
             /** Format: uuid */
             link_id: string;
@@ -97815,8 +102068,11 @@ export interface components {
             profile_id: string;
             /** Format: uuid */
             workspace_id: string;
-            /** @enum {string} */
-            status: "active" | "revoked";
+            /**
+             * @description `active`: you act on the profile as a guest. `revoked`: the link ended and everything it gave you ended with it. `converted`: the profile became one your app provisioned; your grant, keys, subscriptions and connections carry on under provisioning (mint a new key for the wider scopes) and nothing ended.
+             * @enum {string}
+             */
+            status: "active" | "revoked" | "converted";
             flags: {
                 /** @description Outcome deliveries may carry the person's name, phone and email. */
                 share_contact: boolean;
@@ -97830,10 +102086,10 @@ export interface components {
             activated_at: string;
             revoked_at: string | null;
             /**
-             * @description Who ended it: the profile's `owner`, your `app`, an Atribu `operator` on the owner's instruction, or `profile_archived`.
+             * @description Who ended it: the profile's `owner`, your `app`, an Atribu `operator` on the owner's instruction, or `profile_archived`; `converted` when the profile became your provisioned profile (status `converted`).
              * @enum {string|null}
              */
-            revoked_via: "owner" | "app" | "profile_archived" | "operator" | null;
+            revoked_via: "owner" | "app" | "profile_archived" | "operator" | "converted" | null;
         };
         AppLinkList: {
             links: components["schemas"]["AppLink"][];
@@ -100113,13 +104369,24 @@ export interface components {
                 status: "pending" | "active" | "done" | "skipped" | "failed";
                 detail?: string;
             }[];
-            /** @description The client's active Meta ad accounts, offered ONLY while `status` is `choice_required` — `null` in every other state, which is a state signal and not an absence of accounts. `currency` is an ISO-4217 CODE, never an amount. */
+            /** @description The client's active Meta ad accounts, offered ONLY while `status` is `choice_required` — `null` in every other state, which is a state signal and not an absence of accounts — and only while `choice` is `ad_account`. The client may pick several. `currency` is an ISO-4217 CODE, never an amount. */
             adAccounts: {
                 id: string;
                 name: string;
                 currency: string | null;
             }[] | null;
-            /** @description What provisioning actually created, once it has finished. `currency` is an ISO-4217 CODE. Null until then. */
+            /**
+             * @description Which question a `choice_required` link is asking the client: which ad accounts to connect, or which pixel to send to when the picked accounts list more than one. `null` in every other state.
+             * @enum {string|null}
+             */
+            choice: "ad_account" | "pixel" | null;
+            /** @description The pixels the picked ad accounts list, offered ONLY while `choice` is `pixel`; `null` otherwise. `adAccountIds` names the picked accounts that list each one. */
+            pixels: {
+                id: string;
+                name: string;
+                adAccountIds: string[];
+            }[] | null;
+            /** @description What provisioning actually created, once it has finished. `adAccountId` is the account the destination is filed under; `adAccounts` lists every account the link connected, that one first (absent on links completed before multi-account). `currency` is an ISO-4217 CODE. Null until then. */
             resultSummary: {
                 /** @enum {string} */
                 business: "existing" | "created" | "skipped";
@@ -100129,6 +104396,10 @@ export interface components {
                 adAccountId: string;
                 adAccountName: string;
                 currency: string | null;
+                adAccounts?: {
+                    id: string;
+                    name: string;
+                }[];
             } | null;
             /** @description Why the last provisioning attempt failed. USUALLY a stable machine token (`token_missing`, `no_ad_account`, `missing_ads_management`) but NOT guaranteed to be one: two paths put raw upstream text here — a Meta Graph error message and a Postgres error message — so do not switch on it without a default. */
             lastError: string | null;
@@ -103264,6 +107535,80 @@ export interface components {
             /** @description Operator switch. When true, a daily job applies `recommended` on its own (and queues the replay); otherwise applying it is a PATCH of `/api/v1/profile/attribution-settings`. */
             auto_fit: boolean;
         };
+        /** @description `crm`: only outcomes from that CRM connection (`gohighlevel`: opportunity stages, calendar appointments and contacts) count and are sent. `app`: only outcomes that app wrote through `POST /api/v1/events` count and are sent. */
+        SourceOfRecord: {
+            /** @enum {string} */
+            kind: "crm";
+            /** @example gohighlevel */
+            external_source: string;
+        } | {
+            /** @enum {string} */
+            kind: "app";
+            /** Format: uuid */
+            app_id: string;
+            /** @description The app's name; null when it no longer reports outcomes here. */
+            app_name: string | null;
+        };
+        SourceOfRecordInput: {
+            /** @enum {string} */
+            kind: "crm";
+            /** @enum {string} */
+            external_source: "gohighlevel";
+        } | {
+            /** @enum {string} */
+            kind: "app";
+            /**
+             * Format: uuid
+             * @description Omit to name the calling app (a consumer app's delegated key).
+             */
+            app_id?: string;
+        } | null;
+        SourceOfRecordSettings: {
+            /** @description Declared Outcome types (conversion types: `appointment_booked`, `appointment_attended`, `appointment_no_show`, `appointment_cancelled`, `payment_received`, …) and their Source of Record. A type that is absent has none: every system counts and is sent, as before. */
+            sources: {
+                [key: string]: components["schemas"]["SourceOfRecord"];
+            };
+            /** @description Outcome types that are never declared: a lead belongs to the system where the submission was born, and one person is one lead (`lead_created`, `form_submitted`). */
+            origin_types: string[];
+            /** @description Per Outcome type, conversions of the last `not_counted_days` days that are stored but not counted (and never sent) because they came from another system. Types with none are absent. */
+            not_counted: {
+                [key: string]: number;
+            };
+            not_counted_days: number;
+            options: {
+                /** @description CRM sources a type can name. */
+                crm: string[];
+                /** @description Apps that report outcomes for this profile: the app that provisioned it, and apps with an active link that reports outcomes. Only these can be named. */
+                apps: {
+                    /** Format: uuid */
+                    app_id: string;
+                    name: string;
+                }[];
+            };
+        };
+        SourceOfRecordUpdate: {
+            /**
+             * @description The Outcome types this call changes; types not named keep their value. `null` clears a type (every system counts again).
+             * @example {
+             *       "appointment_booked": {
+             *         "kind": "app"
+             *       },
+             *       "payment_received": {
+             *         "kind": "app"
+             *       }
+             *     }
+             */
+            sources: {
+                [key: string]: components["schemas"]["SourceOfRecordInput"];
+            };
+        };
+        SourceOfRecordUpdateResult: components["schemas"]["SourceOfRecordSettings"] & {
+            /** @description False when the call left the setting as it was; nothing is replayed then. */
+            changed: boolean;
+            /** @description A change re-evaluates the profile's past outcomes in one full replay; true when it was queued. */
+            replay_queued: boolean;
+            replay_error: string | null;
+        };
         RevenueScopeProduct: {
             /** @example prod_Ukm3dKLytoOFr9 */
             product_id: string;
@@ -103420,6 +107765,71 @@ export interface components {
             location_id: string | null;
             reason: string | null;
             settings: components["schemas"]["CommissionSettings"];
+        };
+        CrmLines: {
+            /** @description Every pipeline of the profile's GoHighLevel connection(s), by name, each with its line or `null`, plus any paired pipeline that left the CRM. */
+            pipelines: components["schemas"]["CrmLinePipeline"][];
+            /** @description The lines at least one pipeline is paired with. */
+            lines: components["schemas"]["CrmLine"][];
+            /**
+             * @description CRM pipelines with no line yet.
+             * @example 0
+             */
+            unpaired_count: number;
+        };
+        CrmLinePipeline: {
+            /**
+             * @description The CRM pipeline id: the `data.crm.pipeline.id` of `outcome.recorded`.
+             * @example mCzqMefbOCCxrkHNosM6
+             */
+            id: string;
+            /**
+             * @description The pipeline's name in the CRM; `null` once it left the CRM.
+             * @example Ortodoncia
+             */
+            name: string | null;
+            /** @example 3 */
+            stage_count: number | null;
+            /** @description `false` for a paired pipeline Atribu no longer reads from the CRM (deleted there). Clear its pairing with `line_key: null`. */
+            in_crm: boolean;
+            line: components["schemas"]["CrmLineRef"];
+        };
+        /** @description The line this pipeline is paired with; `null` = unpaired. */
+        CrmLineRef: {
+            /**
+             * @description The app's own key for the line of business (lowercase letters, digits, `-` and `_`, at most 64, starting with a letter or digit). It is the identity of the line: the app chooses it, Atribu only stores it.
+             * @example ortodoncia
+             */
+            key: string;
+            /**
+             * @description The line's display name as the app last wrote it.
+             * @example Ortodoncia
+             */
+            label: string | null;
+        } | null;
+        CrmLine: {
+            /** @example ortodoncia */
+            key: string;
+            label: string | null;
+            /** @description Every pipeline paired with this line (a line may have several). */
+            pipeline_ids: string[];
+        };
+        /** @description Pairings to set or clear. Pipelines not named keep their pairing. Pair only pipelines `GET` lists; the whole request is refused when one is unknown. */
+        CrmLinesUpdate: {
+            pairings: {
+                /** @example mCzqMefbOCCxrkHNosM6 */
+                pipeline_id: string;
+                /**
+                 * @description The app's own key for the line of business (lowercase letters, digits, `-` and `_`, at most 64, starting with a letter or digit). It is the identity of the line: the app chooses it, Atribu only stores it. `null` clears the pairing.
+                 * @example ortodoncia
+                 */
+                line_key: string | null;
+                /**
+                 * @description The line's display name. Renames the line on every pipeline paired with it. Left out = unchanged.
+                 * @example Ortodoncia
+                 */
+                line_label?: string | null;
+            }[];
         };
         CreateDemoProfileRequest: {
             /**
@@ -105847,6 +110257,42 @@ export interface components {
         ExportRuleBulkRequest: {
             rules: components["schemas"]["ExportRuleWriteRequest"][];
         };
+        ExportRuleEnsureRequest: {
+            /**
+             * @description The `conversion_key` of a conversion definition on the profile.
+             * @example first_payment
+             */
+            outcome_type: string;
+            /** @enum {string} */
+            destination: "meta_capi";
+            /**
+             * @description The Meta event the rule sends.
+             * @example Purchase
+             */
+            event_name: string;
+            /** @description The event name on Meta's business-messaging lane (`platform_event_name_overrides.meta_capi_messaging`); null skips that lane. Omitted: the standard map applies. */
+            messaging_event_name?: string | null;
+            /**
+             * @description Default `event_value`.
+             * @enum {string}
+             */
+            value_mode?: "event_value" | "cash" | "net" | "none";
+            /** @description The rule's name. Default «<app name> · <outcome_type>». */
+            name?: string;
+            /** @description Freshness window of the first send, in days (0–7, default 0). The rule starts sending from now − N days: no outcome older than that is ever sent, by this rule or later. Applies only when the rule is created. */
+            backfill_days?: number | null;
+            /** @description Create the rule with its Meta lane in dry run (`destinations.meta_capi.dry_run: true`): every conversion, the `backfill_days` window included, runs the whole export pass and is recorded with the payload Meta would receive, and nothing is posted. Read what it recorded with `GET /api/v1/exports/rules/{id}/dry-run` and `/verdicts`; take it live with `POST /api/v1/exports/rules/go-live`, which keeps the window. No effect when something already covers the type. */
+            dry_run?: boolean | null;
+            /** @description The rule settings ensure accepts. Any other key is refused (422). */
+            source_config?: {
+                /** @description `false` sends a `closed_won` (an accepted quote) when it happens, instead of holding it until a payment of the same customer (`closed_won_no_payment_confirmed`). Default `true`. */
+                closed_won_requires_payment?: boolean;
+            } | null;
+        };
+        ExportRuleIdsRequest: {
+            /** @description 1 to 10 rule ids of the caller's profile, no repeats. */
+            rule_ids: string[];
+        };
         MetaAttributionScopeRequest: {
             attributed_only: boolean;
         };
@@ -105988,6 +110434,16 @@ export interface components {
             sync: components["schemas"]["ConnectionSync"];
             /** @description WhatsApp only: when Meta last confirmed this number's channel-health snapshot (a successful live read, a confirmed dead token, or the connection recorded down). A failed refresh never advances it, so a staleness rule can be applied to it — including while the connection is not live and `GET /api/v1/whatsapp/account-health` answers 409. Null for every other channel and for a never-probed number. */
             health_refreshed_at: string | null;
+            /** @description Who uses this connection. There is ONE connection per account per profile: when an app linked to a profile connects an account the owner already connected, the app is given the owner's connection (same `id`), shared, never a copy. */
+            used_by: {
+                /** @description The profile's owner uses this connection. `false` only for a connection an app linked to the profile made alone; it ends when that app's link ends. */
+                owner: boolean;
+                /** @description The apps holding a live authorization for THIS connection. Your app's key sees only your own app here, never another app; the profile's owner sees every one. Always empty for the profile-scoped kinds (`ad_platform`, `crm`, `commerce`, `payments`, `integration`). */
+                apps: {
+                    app_id: string;
+                    name: string | null;
+                }[];
+            };
         };
         /** @description State of the last (or in-flight) sync run for this connection. Always present on both kinds; every field reflects what the connector last recorded. */
         ConnectionSync: {
@@ -106037,6 +110493,8 @@ export interface components {
         RevokedConnection: {
             /** @description How many active API keys the revocation cut. `0` is a normal answer: the authorization was already revoked, or it belongs to a newer key generation than the one calling. The count can also exceed the keys minted under this one authorization — when it was your app's last live authorization on the profile, older key generations that no authorization names are cut with it. */
             revoked_keys: number;
+            /** @description `true` when the connection is the profile owner's and was shared with your app: only your app's use ended (its authorization and keys). The connection keeps running for the owner, untouched — no token wipe, no webhook or mailbox-watch stop. `false` on every other revoke. */
+            still_used_by_owner: boolean;
         };
         CustomerPayment: {
             /**
@@ -109440,7 +113898,7 @@ export interface components {
              */
             provider: "gohighlevel" | "mercadopago";
             /**
-             * @description The outcome key: for GoHighLevel the stage mapping in force (`lead_created`, `appointment_booked`, `showed`, `qualified`, `closed_won`, `closed_lost`, …); for MercadoPago `payment_received`, `payment_refunded`, `payment_disputed`, …. `lead_qualification` is a lead's qualification verdict under the profile's «Lead calificado» rules (see `qualification`); it is delivered only on profiles Atribu has switched on for it.
+             * @description The outcome key: for GoHighLevel the stage mapping in force (`lead_created`, `appointment_booked`, `showed`, `qualified`, `closed_won`, `closed_lost`, …); for MercadoPago `payment_received`, `payment_refunded`, `payment_disputed`, …. `lead_qualification` is a lead's qualification verdict under the profile's «Lead calificado» rules (see `qualification`); it is delivered only on profiles Atribu has switched on for it. `opportunity_stage_changed` is a GoHighLevel opportunity moving between stages in ANY direction, to a stage with or without a mapped outcome (`external_id` `ost_<id>`; see `crm.stage` and `crm.previous_stage`); `opportunity_deleted` is the opportunity being deleted in the CRM (`external_id` `oppdel_<opportunity id>`; `crm.pipeline` and `crm.stage` are `null`). Both are recorded from 2026-12-10 and only for stage changes of the last 7 days, never in the history read, and an app receives them (webhook and replay) only after subscribing: its registration's `outcome_feed_types` (empty by default) must list them.
              * @example lead_created
              */
             outcome_type: string;
@@ -109484,7 +113942,10 @@ export interface components {
              * @enum {boolean}
              */
             history?: true;
+            crm: components["schemas"]["OutcomeRecordedCrm"];
             qualification?: components["schemas"]["OutcomeRecordedQualification"];
+            /** @description Present ONLY when the profile declares a Source of Record for this outcome type (`GET /api/v1/profile/source-of-record`): `true` when the outcome came from it, `false` when it came from another system (stored and visible, but not counted and never sent to the ad platforms). Absent when the type has no declaration. */
+            source_of_record?: boolean;
         };
         /** @description The person behind the outcome, read at delivery / read time (a redacted or erased person is `null`). Only with `customers:read`. */
         OutcomeRecordedContact: {
@@ -109497,6 +113958,66 @@ export interface components {
              * @example +15555550100
              */
             phone: string | null;
+        } | null;
+        /** @description Which CRM opportunity, pipeline and stage this outcome came from (see `OutcomeRecordedCrm`); `null` when the outcome has no opportunity behind it. */
+        OutcomeRecordedCrm: {
+            /**
+             * @description The CRM's own id for the opportunity (GoHighLevel opportunity id). Stable across every move; keep one record per value.
+             * @example Rk3xTq0YbV9mWpLd2HcN
+             */
+            opportunity_id: string;
+            /**
+             * @description The opportunity's CRM status at the time of the outcome (`open`, `won`, `lost`, `abandoned`); `null` when not known.
+             * @example open
+             */
+            status: string | null;
+            /** @description The pipeline the opportunity sits in. `null` on `opportunity_deleted`. */
+            pipeline: {
+                /**
+                 * @description The CRM's pipeline id. Stable.
+                 * @example 8TSre7eLNC3qe8klJBxD
+                 */
+                id: string;
+                /**
+                 * @description The pipeline's name; `null` until Atribu has read the location's pipelines.
+                 * @example Botox
+                 */
+                name: string | null;
+            } | null;
+            /**
+             * @description The line of business (the app's own key) the profile paired `pipeline` with, through `PATCH /api/v1/profile/crm-lines`. `null` when the pipeline is unpaired, nobody paired anything for the profile, or `pipeline` is `null`. Read live at delivery / read time: pairing a pipeline later changes the events sent after it, never the ones already delivered.
+             * @example botox
+             */
+            line_key: string | null;
+            /** @description The stage the opportunity moved INTO (or sat in when the outcome was written). `null` on `opportunity_deleted`, and on an outcome whose stage Atribu did not record. */
+            stage: {
+                /**
+                 * @description The CRM's stage id. Stable.
+                 * @example 9cb6252e-0000-4000-8000-000000000001
+                 */
+                id: string | null;
+                /**
+                 * @description The stage's name; `null` when Atribu has not read the pipeline's stages yet.
+                 * @example Agenda
+                 */
+                name: string | null;
+                /**
+                 * @description The outcome the profile maps this stage to (`lead_created`, `contacted`, `appointment_booked`, `showed`, `closed_won`, …). `null` while `mapping` is `unmapped` or `ignored`, or when the stage is not known to Atribu.
+                 * @example appointment_booked
+                 */
+                outcome_type: string | null;
+                /**
+                 * @description `mapped`: the stage means `outcome_type`. `unmapped`: nobody has decided yet. `ignored`: the profile decided the stage means no outcome. `null`: the stage is not known to Atribu.
+                 * @enum {string|null}
+                 */
+                mapping: "mapped" | "unmapped" | "ignored" | null;
+            } | null;
+            /** @description The stage before the move that produced this event. `null` when the opportunity was created in this stage, and for any move recorded before April 2026 (Atribu did not keep stage moves before then). */
+            previous_stage: {
+                /** @description The CRM's id of the previous stage; `null` when only its name was recorded. */
+                id: string | null;
+                name: string | null;
+            } | null;
         } | null;
         /** @description Present ONLY when `outcome_type` is `lead_qualification`: the lead's qualification verdict at this version. `customer_key` is the GoHighLevel contact id it is about; `outcome_event_id` the judged lead; `value` and `conversion_id` are `null`. The person's answers are never included. */
         OutcomeRecordedQualification: {
@@ -111468,6 +115989,10 @@ export interface components {
                 accountMode: string | null;
                 codeVerificationStatus: string | null;
                 throughputLevel: string | null;
+                /** @description Whether this number is also in use on the WhatsApp Business app (coexistence): Meta's `is_on_biz_app`, as last stored. null when no value can be read. Check `coexistenceReadAt` to know whether Meta itself said so. */
+                coexistence: boolean | null;
+                /** @description When Meta last answered `is_on_biz_app` for this number (ISO; at connect, or on a health refresh, which runs at most every 6 hours). null when the value was never read from Meta: it came from the mode requested at connect, or the account predates this field. Never the time of this response or of a cached copy. */
+                coexistenceReadAt: string | null;
             };
             issues: components["schemas"]["WhatsAppHealthIssue"][];
             /** @description When this snapshot was last read from Meta (ISO). null on a never-refreshed account. */
@@ -111512,6 +116037,33 @@ export interface components {
             port?: number;
             /** @description Meta-generated digest password for this SIP peer. */
             sip_user_password: string;
+        };
+        WhatsAppCallActionBody: {
+            /** Format: uuid */
+            connection_id: string;
+            phone_number_id: string;
+            /**
+             * @description `connect` places a call (needs `to` + an SDP `offer`). `pre_accept` then `accept` answer an inbound call (need `call_id` + the SDP `answer`; the two answers must be identical). `reject` declines an inbound call; `terminate` ends a call (both need only `call_id`).
+             * @enum {string}
+             */
+            action: "connect" | "pre_accept" | "accept" | "reject" | "terminate";
+            /** @description Meta's call id (`wacid…`) from the `call.status.updated` event. Required for every action except `connect`. */
+            call_id?: string;
+            /** @description The customer's WhatsApp number, digits only (an optional leading `+`). `connect` only; this or `recipient` is required. */
+            to?: string;
+            /** @description The customer's business-scoped user id (BSUID), for a customer known only by username. `connect` only. If both are sent, Meta uses `to`. */
+            recipient?: string;
+            session?: components["schemas"]["WhatsAppCallSession"];
+            /** @description Your own tracking string, echoed back on the call's webhooks. `connect` and `accept` only. */
+            biz_opaque_callback_data?: string;
+            /** @description Meta's Messaging account id. Only needed when the number's token reaches more than one Messaging account. */
+            messaging_account_id?: string;
+        };
+        WhatsAppCallSession: {
+            /** @enum {string} */
+            sdp_type: "offer" | "answer";
+            /** @description RFC 8866 SDP from your WebRTC peer (64 KB max). */
+            sdp: string;
         };
         InstagramMedia: {
             id: string;
@@ -112523,6 +117075,40 @@ export interface components {
             /** @description ISO timestamp. Omit for a key that never expires. */
             expires_at?: string;
         };
+        ConversionSyncGhlRecoveredLeadsResponse: {
+            enabled: boolean;
+            enabled_since: string | null;
+            ghl_connected: boolean;
+            has_contact_write: boolean | null;
+            window_days: number;
+            counts: {
+                pending: number;
+                creating: number;
+                created: number;
+                exists: number;
+                skipped: number;
+                failed: number;
+            };
+            items: components["schemas"]["ConversionSyncGhlRecoveredLead"][];
+            names_visible: boolean;
+        };
+        ConversionSyncGhlRecoveredLead: {
+            id: string;
+            lead_event_time: string;
+            /** @enum {string} */
+            state: "pending" | "creating" | "created" | "exists" | "skipped" | "failed";
+            /** @description Why the lead was not created (exists / skipped / failed): e.g. ghl_contact_found, customer_has_ghl_contact, already_recovered, no_contact_fields, no_contact_write_scope, ghl_unavailable. A code, never a value. */
+            reason: string | null;
+            ghl_contact_id: string | null;
+            has_email: boolean | null;
+            has_phone: boolean | null;
+            attempts: number;
+            completed_at: string | null;
+            /** @description Only with customers:read. */
+            customer_profile_id: string | null;
+            /** @description The person's name, only with customers:read. */
+            name: string | null;
+        };
         /** @description #306 — REQUIRED for an API key or MCP user token when `confirm_duplicate_swap` is true. Missing or stale → `409 consent_required`. Ignored for a signed-in session. */
         SwapConsent: {
             /**
@@ -112641,6 +117227,11 @@ export interface components {
              * @enum {string|null}
              */
             google_revoke: "revoked" | "already_invalid" | "skipped_shared_grant" | "skipped_unknown_account" | "skipped_not_google" | "skipped_no_token" | "failed" | null;
+            /** @description Shared connections: the connection was used by the profile's owner AND by one app linked to the profile. Only the owner's use was released: nothing was deleted or torn down, and the connection is now that app's alone (it ends when the app's link ends). `null` on every other disconnect. A connection a linked app uses and the owner does not, or one several linked apps use, answers `409 invalid_state` naming the app(s), with nothing changed. */
+            released_to_app: {
+                app_id: string;
+                name: string | null;
+            } | null;
         };
         ProfileRecomputeResult: {
             /** @enum {boolean} */

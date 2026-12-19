@@ -838,6 +838,8 @@ export const responseFixtures = {
           accountMode: "LIVE",
           codeVerificationStatus: "VERIFIED",
           throughputLevel: "STANDARD",
+          coexistence: false,
+          coexistenceReadAt: "2026-08-28T00:00:00.000Z",
         },
         issues: overrides?.issues ?? [],
         refreshedAt:

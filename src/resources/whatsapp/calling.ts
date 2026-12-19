@@ -7,6 +7,24 @@ type PostResponse =
   paths["/api/v1/whatsapp/calling"]["post"]["responses"][200]["content"]["application/json"];
 type SipCredentialsResponse =
   paths["/api/v1/whatsapp/calling/sip-credentials"]["get"]["responses"][200]["content"]["application/json"];
+type CallActionRequest =
+  NonNullable<paths["/api/v1/whatsapp/calling/calls"]["post"]["requestBody"]>["content"]["application/json"];
+type CallActionResponse =
+  paths["/api/v1/whatsapp/calling/calls"]["post"]["responses"][200]["content"]["application/json"];
+type PermissionsResponse =
+  paths["/api/v1/whatsapp/calling/permissions"]["get"]["responses"][200]["content"]["application/json"];
+
+/**
+ * One call action, without the two ids every call carries (`connection_id`,
+ * `phone_number_id` are positional on {@link WhatsAppCallingResource.callAction}).
+ */
+export type WhatsAppCallActionInput = Omit<
+  CallActionRequest,
+  "connection_id" | "phone_number_id"
+>;
+export type WhatsAppCallActionResult = CallActionResponse["data"];
+/** Meta's call-permission state for one customer, verbatim. */
+export type WhatsAppCallPermissions = PermissionsResponse["data"];
 
 /**
  * A number's SIP digest credentials.
@@ -33,6 +51,19 @@ export type WhatsAppCallingSettings = GetResponse["data"]["calling"];
 
 export interface CallingOptions {
   signal?: AbortSignal;
+}
+
+export interface CallActionOptions extends CallingOptions {
+  /**
+   * For `connect`: optional but recommended. A stable key for this ONE
+   * intended call (e.g. your own call record id), the same on every retry.
+   * Within 24 h a repeat replays the first answer and its `call_id` instead of
+   * ringing the customer again. A `send_outcome_unknown` answer is replayed the
+   * same way, so to try again deliberately after one, use a NEW key. Without it
+   * the SDK sends a fresh key per attempt, which protects nothing. Ignored by
+   * the API on the other actions.
+   */
+  idempotencyKey?: string;
 }
 
 /**
@@ -129,6 +160,70 @@ export class WhatsAppCallingResource {
     const res = await this.http.request<SipCredentialsResponse>({
       method: "GET",
       path: `/api/v1/whatsapp/calling/sip-credentials?${q.toString()}`,
+      signal: opts.signal,
+    });
+    return res.data;
+  }
+
+  /**
+   * Place, answer, reject or end a call on a number in Graph API calling mode
+   * (calling on, SIP off) — the mode in which a person talks from a browser or
+   * app. Audio flows between your WebRTC peer and Meta; only the SDP passes
+   * through here.
+   *
+   * Inbound: apply `data.session` (the offer) from the `call.status.updated`
+   * event with `event: "connect"`, then `pre_accept` and `accept` with your
+   * peer's SDP answer — the same answer both times — within Meta's ~30–60 s.
+   * Outbound: `connect` with your offer returns the `call_id`; Meta's answer
+   * arrives on the webhook.
+   *
+   * Never retried by the API. For `connect`, pass `opts.idempotencyKey`: a
+   * retry with the same key cannot ring the customer twice. A Meta timeout,
+   * 5xx or call-id-less answer on `connect` answers `send_outcome_unknown` (do
+   * not retry; watch the webhook). On the other actions a 5xx or timeout stays
+   * retryable: they are safe to repeat and time-critical.
+   */
+  async callAction(
+    connectionId: string,
+    phoneNumberId: string,
+    input: WhatsAppCallActionInput,
+    opts: CallActionOptions = {},
+  ): Promise<WhatsAppCallActionResult> {
+    const res = await this.http.request<CallActionResponse>({
+      method: "POST",
+      path: "/api/v1/whatsapp/calling/calls",
+      body: {
+        connection_id: connectionId,
+        phone_number_id: phoneNumberId,
+        ...input,
+      },
+      idempotencyKey: opts.idempotencyKey,
+      signal: opts.signal,
+    });
+    return res.data;
+  }
+
+  /**
+   * Whether the number may call this customer now, live from Meta. Meta sends
+   * no webhook when a temporary (7-day) permission expires, so read this
+   * before offering a call. Pass the customer's WhatsApp number, or
+   * `{ recipient }` for a business-scoped user id.
+   */
+  async permissions(
+    connectionId: string,
+    phoneNumberId: string,
+    user: { userWaId: string } | { recipient: string },
+    opts: CallingOptions = {},
+  ): Promise<WhatsAppCallPermissions> {
+    const q = new URLSearchParams({
+      connection_id: connectionId,
+      phone_number_id: phoneNumberId,
+    });
+    if ("userWaId" in user) q.set("user_wa_id", user.userWaId);
+    else q.set("recipient", user.recipient);
+    const res = await this.http.request<PermissionsResponse>({
+      method: "GET",
+      path: `/api/v1/whatsapp/calling/permissions?${q.toString()}`,
       signal: opts.signal,
     });
     return res.data;

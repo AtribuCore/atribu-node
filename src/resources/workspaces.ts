@@ -332,6 +332,12 @@ export type WorkspaceInvitationCreateResponse =
 export type WorkspaceInvitationDeleteResponse =
   paths["/api/v1/workspaces/{workspaceId}/invitations/{invitationId}"]["delete"]["responses"][200]["content"]["application/json"];
 
+// #3049 — agency access on this workspace's profiles.
+export type WorkspaceAgencyAccessListResponse =
+  paths["/api/v1/workspaces/{workspaceId}/agency-access"]["get"]["responses"][200]["content"]["application/json"];
+export type WorkspaceAgencyAccessRevokeResponse =
+  paths["/api/v1/workspaces/{workspaceId}/agency-access/{agencyWorkspaceId}"]["delete"]["responses"][200]["content"]["application/json"];
+
 // #2980 — an agency's Executives and their Portfolios.
 export type WorkspaceExecutivesListResponse =
   paths["/api/v1/workspaces/{workspaceId}/executives"]["get"]["responses"][200]["content"]["application/json"];
@@ -1710,6 +1716,37 @@ export class WorkspacesResource {
     return this.http.request<WorkspaceInvitationDeleteResponse>({
       method: "DELETE",
       path: `/api/v1/workspaces/${encodeURIComponent(workspaceId)}/invitations/${encodeURIComponent(invitationId)}`,
+      signal: options.signal,
+    });
+  }
+
+  /**
+   * The agencies that can reach this workspace's profiles (#3049). Owner or
+   * admin only.
+   */
+  async agencyAccess(
+    workspaceId: string,
+    options: ReadExtras = {},
+  ): Promise<WorkspaceAgencyAccessListResponse> {
+    return this.http.request<WorkspaceAgencyAccessListResponse>({
+      method: "GET",
+      path: `/api/v1/workspaces/${encodeURIComponent(workspaceId)}/agency-access`,
+      signal: options.signal,
+    });
+  }
+
+  /**
+   * Remove an agency's access to every profile of this workspace (#3049).
+   * Owner only; idempotent (200 with an empty `revoked_profile_ids` on a replay).
+   */
+  async removeAgencyAccess(
+    workspaceId: string,
+    agencyWorkspaceId: string,
+    options: ReadExtras = {},
+  ): Promise<WorkspaceAgencyAccessRevokeResponse> {
+    return this.http.request<WorkspaceAgencyAccessRevokeResponse>({
+      method: "DELETE",
+      path: `/api/v1/workspaces/${encodeURIComponent(workspaceId)}/agency-access/${encodeURIComponent(agencyWorkspaceId)}`,
       signal: options.signal,
     });
   }

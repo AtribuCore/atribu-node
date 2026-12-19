@@ -82,6 +82,40 @@ export type ExportRulesBulkCreateInput = NonNullable<
 export type ExportRulesBulkCreateResponse =
   paths["/api/v1/exports/rules/bulk"]["post"]["responses"][200]["content"]["application/json"];
 
+/** Linked sales (#3043) — `POST /api/v1/exports/rules/ensure`. */
+export type ExportRuleEnsureInput = NonNullable<
+  paths["/api/v1/exports/rules/ensure"]["post"]["requestBody"]
+>["content"]["application/json"];
+/** `result` is `created` (201) or `exists` / `declined_by_owner` / `event_taken` (200). */
+export type ExportRuleEnsureResponse =
+  | paths["/api/v1/exports/rules/ensure"]["post"]["responses"][200]["content"]["application/json"]
+  | paths["/api/v1/exports/rules/ensure"]["post"]["responses"][201]["content"]["application/json"];
+
+/** S3 (atribu#3055) — `POST /api/v1/exports/rules/go-live`. */
+export type ExportRulesGoLiveInput = NonNullable<
+  paths["/api/v1/exports/rules/go-live"]["post"]["requestBody"]
+>["content"]["application/json"];
+export type ExportRulesGoLiveResponse =
+  paths["/api/v1/exports/rules/go-live"]["post"]["responses"][200]["content"]["application/json"];
+
+/** S3 — `POST /api/v1/exports/rules/agency-notice`. */
+export type ExportRulesAgencyNoticeInput = NonNullable<
+  paths["/api/v1/exports/rules/agency-notice"]["post"]["requestBody"]
+>["content"]["application/json"];
+export type ExportRulesAgencyNoticeResponse =
+  paths["/api/v1/exports/rules/agency-notice"]["post"]["responses"][200]["content"]["application/json"];
+
+/** S3 — `GET /api/v1/exports/rules/{id}/dry-run`. */
+export type ExportRuleDryRunResponse =
+  paths["/api/v1/exports/rules/{id}/dry-run"]["get"]["responses"][200]["content"]["application/json"];
+
+export interface ExportRuleDryRunOptions extends ReadExtras {
+  /** 1–100, default 50. */
+  limit?: number;
+  /** `pagination.cursor` from the previous page. */
+  cursor?: string;
+}
+
 export type ExportRuleUpdateInput = NonNullable<
   paths["/api/v1/exports/rules/{id}"]["patch"]["requestBody"]
 >["content"]["application/json"];
@@ -303,6 +337,67 @@ export class ExportsResource {
       body: input,
       idempotencyKey: options.idempotencyKey,
       signal: options.signal,
+    });
+  }
+
+  /**
+   * Linked sales (#3043): create «outcome type → Meta event» only when nothing
+   * covers it — `created`, or `exists` / `declined_by_owner` / `event_taken`
+   * with the rule that won. Requires the calling app to be the type's Source
+   * of Record, or the type to be reported by nobody else on the profile
+   * (409 `source_of_record_required:` otherwise). `dry_run: true` (S3,
+   * #3055) creates the rule in Meta dry run; see {@link goLiveRules}.
+   */
+  async ensureRule(input: ExportRuleEnsureInput, options: WriteExtras = {}): Promise<ExportRuleEnsureResponse> {
+    return this.http.request<ExportRuleEnsureResponse>({
+      method: "POST",
+      path: "/api/v1/exports/rules/ensure",
+      body: input,
+      idempotencyKey: options.idempotencyKey,
+      signal: options.signal,
+    });
+  }
+
+  /**
+   * S3 (atribu#3055): take rules this app ensured in Meta dry run live, keeping
+   * the window they were created with; their recorded conversions are sent
+   * once. Never e-mails anyone (see {@link agencyNotice}).
+   */
+  async goLiveRules(input: ExportRulesGoLiveInput, options: WriteExtras = {}): Promise<ExportRulesGoLiveResponse> {
+    return this.http.request<ExportRulesGoLiveResponse>({
+      method: "POST",
+      path: "/api/v1/exports/rules/go-live",
+      body: input,
+      idempotencyKey: options.idempotencyKey,
+      signal: options.signal,
+    });
+  }
+
+  /**
+   * S3: the separate, explicit notice to the profile's agency that the rules
+   * went live. Once per rule.
+   */
+  async agencyNotice(
+    input: ExportRulesAgencyNoticeInput,
+    options: WriteExtras = {},
+  ): Promise<ExportRulesAgencyNoticeResponse> {
+    return this.http.request<ExportRulesAgencyNoticeResponse>({
+      method: "POST",
+      path: "/api/v1/exports/rules/agency-notice",
+      body: input,
+      idempotencyKey: options.idempotencyKey,
+      signal: options.signal,
+    });
+  }
+
+  /** S3: what a rule's Meta dry run recorded, identifiers removed. */
+  async ruleDryRun(id: string, options: ExportRuleDryRunOptions = {}): Promise<ExportRuleDryRunResponse> {
+    const { signal, limit, cursor } = options;
+    return this.http.request<ExportRuleDryRunResponse>({
+      method: "GET",
+      path: `/api/v1/exports/rules/${encodeURIComponent(id)}/dry-run`,
+      query: { ...(limit !== undefined ? { limit: String(limit) } : {}), ...(cursor ? { cursor } : {}) },
+      signal,
     });
   }
 

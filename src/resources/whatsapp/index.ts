@@ -124,7 +124,13 @@ export type {
   WhatsAppCtwaAdPage,
   ListCtwaAdsOptions,
 } from "./ads";
-export type { WhatsAppCallingSettings } from "./calling";
+export type {
+  WhatsAppCallingSettings,
+  WhatsAppCallActionInput,
+  CallActionOptions,
+  WhatsAppCallActionResult,
+  WhatsAppCallPermissions,
+} from "./calling";
 export type {
   WhatsAppAutomaticEventsAccount,
   SetAutomaticEventsOptInInput,
